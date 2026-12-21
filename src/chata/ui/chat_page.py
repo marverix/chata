@@ -230,8 +230,9 @@ class ChatPage(QWidget):
         out = ""
         if thinking:
             label = self.tr("Thinking…") if live and not self.reply else self.tr("Thinking")
-            out += markdown.thinking_block(key, thinking, label, key in self.expanded)
-        return out + (markdown.to_html(answer) if answer else "")
+            out += markdown.thinking_block(key, thinking, label, key in self.expanded, live)
+        render = markdown.streaming_html if live else markdown.to_html
+        return out + (render(answer) if answer else "")
 
     def _anchor(self, url: QUrl) -> None:
         if url.scheme() == "think":
