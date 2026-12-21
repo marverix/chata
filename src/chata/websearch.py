@@ -18,8 +18,8 @@ _WIKI_API = "https://{lang}.wikipedia.org/w/api.php"
 _WIKI_PAGE = "https://{lang}.wikipedia.org/wiki/{title}"
 _BRAVE_URL = "https://api.search.brave.com/res/v1/web/search"
 # Wikimedia blocks generic agents (403/429). Its policy asks for the app name plus a way to reach the
-# maintainers: replace the placeholder with the project's real URL or a contact address.
-PROJECT_CONTACT = "https://github.com/"
+# maintainers, so the agent carries the project URL.
+PROJECT_CONTACT = "https://github.com/marverix/chata"
 _USER_AGENT = f"Chata/0.1 ({PROJECT_CONTACT})"
 _THINK = re.compile(r"<think>.*?</think>|\A.*?</think>", re.S)
 

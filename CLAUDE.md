@@ -114,7 +114,7 @@ Modules:
 - Wikipedia is the default (no key, official API, article introductions) but covers encyclopedic
   knowledge only; Brave Search (API key) covers the web. DuckDuckGo was removed: its HTML endpoint answers
   automated traffic with a challenge page. Wikimedia blocks generic User-Agents (403/429) and wants a real project URL or contact in it:
-  `websearch.PROJECT_CONTACT` is still a placeholder and must be replaced before release.
+  `websearch.PROJECT_CONTACT` holds the repository URL; keep it pointing at the real project.
 - A failed search never blocks the reply: the chat answers without results and shows a notice.
 
 ## Conventions
