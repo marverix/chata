@@ -25,6 +25,7 @@ from chata import paths, reasoning, toolcalls
 
 KEEPALIVE_S = 10
 QUIET = (reasoning.CONTENT, "")  # queue item meaning "nothing arrived"
+FINISH = "finish"  # queue item ("finish", "length") when the reply hit the token limit
 PREFILL_CHUNK = 512  # tokens per forward pass while reading the prompt
 KV_CACHE_GB = 2
 MAX_NEW_TOKENS = 8192
@@ -126,6 +127,14 @@ def opens_thinking(pipe, history) -> bool:
     return prompt.rstrip().endswith(reasoning.OPEN)
 
 
+def hit_limit(result, limit: int) -> bool:
+    """True if generation stopped because it ran out of tokens, not because the model finished."""
+    try:
+        return result.perf_metrics.get_num_generated_tokens() >= limit
+    except Exception:  # noqa: BLE001 - unknown: assume it finished normally
+        return False
+
+
 def first_line(message: str) -> str:
     """The first informative line of an OpenVINO error (they begin with blank or template lines)."""
     lines = [ln.strip() for ln in message.splitlines() if ln.strip()]
@@ -164,7 +173,7 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
             try:
                 if on_start:
                     on_start(opens_thinking(pipe, history))
-                return pipe.generate(history, cfg, streamer)
+                return pipe.generate(history, cfg, streamer), cfg.max_new_tokens
             except Exception as e:
                 message = str(e)
                 log(f"generation failed: {first_line(message)}")
@@ -189,7 +198,8 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
 
         if not req.stream:
             opened: list[bool] = []
-            text = str(await run_in_threadpool(generate, req, None, opened.append))
+            result, limit = await run_in_threadpool(generate, req, None, opened.append)
+            text = str(result)
             thinking, text = reasoning.split(text, thinking=bool(opened and opened[0]))
             calls: list[dict] = []
             if with_tools:
@@ -205,7 +215,7 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
                 "created": int(time.time()),
                 "model": model_id,
                 "choices": [
-                    {"index": 0, "finish_reason": "tool_calls" if calls else "stop",
+                    {"index": 0, "finish_reason": "tool_calls" if calls else ("length" if hit_limit(result, limit) else "stop"),
                      "message": message}
                 ],
                 "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
@@ -238,14 +248,16 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
         async def tool_events():
             # Text streams as it arrives; from the first tool-call marker on, the rest is held
             # because a call is only recognisable once complete.
-            full, pending, in_call, streamed = [], "", False, False
+            full, pending, in_call, streamed, finish = [], "", False, False, "stop"
             last_sent = time.monotonic()
             while (item := await next_item()) is not None:
                 if isinstance(item, Exception):
                     yield error_event(item)
                     return
                 kind, tok = item
-                if kind == reasoning.REASONING:
+                if kind == FINISH:
+                    finish = tok
+                elif kind == reasoning.REASONING:
                     yield chunk(cid, model_id, delta(kind, tok))
                     last_sent = time.monotonic()
                 elif tok and not in_call:
@@ -274,7 +286,7 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
             if calls:
                 deltas = [{"index": i, **c} for i, c in enumerate(calls)]
                 yield chunk(cid, model_id, {"tool_calls": deltas})
-            yield chunk(cid, model_id, {}, "tool_calls" if calls else "stop")
+            yield chunk(cid, model_id, {}, "tool_calls" if calls else finish)
             yield "data: [DONE]\n\n"
 
         def worker():
@@ -289,9 +301,11 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
             log(f"request: {len(req.messages)} messages, {len(req.tools or [])} tools, "
                 f"{len(json.dumps(req.messages))} chars, stream")
             try:
-                generate(req, counting, splitter.start)
+                result, limit = generate(req, counting, splitter.start)
                 for piece in splitter.flush():
                     put(piece)
+                if hit_limit(result, limit):
+                    put((FINISH, "length"))
             except Exception as e:  # noqa: BLE001 - reported to the client instead of an empty reply
                 put(e)
             finally:
@@ -311,12 +325,16 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
                     async for line in tool_events():
                         yield line
                     return
+                finish = "stop"
                 while (item := await q.get()) is not None:
                     if isinstance(item, Exception):
                         yield error_event(item)
                         return
+                    if item[0] == FINISH:
+                        finish = item[1]
+                        continue
                     yield chunk(cid, model_id, delta(*item))
-                yield chunk(cid, model_id, {}, "stop")
+                yield chunk(cid, model_id, {}, finish)
                 yield "data: [DONE]\n\n"
             finally:
                 abandoned.set()

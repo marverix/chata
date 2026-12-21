@@ -104,6 +104,9 @@ Modules:
   and every table and list after it rendered empty. The transcript renders reasoning and answer
   separately (`ui/markdown.py`); reasoning is muted and collapsed, a `think:` link toggles it.
 - The model is sent earlier answers without their reasoning.
+- **Do not put a small `max_tokens` in the chat request.** Reasoning counts against it, so a thinking model
+  could use all of it before writing the answer. The server applies its own cap (`MAX_NEW_TOKENS`) and
+  reports `finish_reason: "length"` when it is reached; the chat then shows a "cut off" notice.
 
 ## Web search in the chat
 

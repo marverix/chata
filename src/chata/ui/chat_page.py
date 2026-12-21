@@ -20,6 +20,7 @@ class ChatWorker(QThread):
     token = Signal(str)
     thought = Signal(str)  # a piece of the model's reasoning
     failed = Signal(str)
+    truncated = Signal()  # the reply stopped at the server's token limit
     status = Signal(str)  # what the worker is doing before the first token
     notice = Signal(str)  # a problem that does not stop the answer (e.g. search failed)
     sources = Signal(object)  # list[websearch.Result] actually given to the model
@@ -31,7 +32,7 @@ class ChatWorker(QThread):
     def run(self) -> None:
         try:
             messages = self._with_search() if self.search else self.messages
-            body = {"model": self.model, "messages": messages, "stream": True, "max_tokens": 1024}
+            body = {"model": self.model, "messages": messages, "stream": True}  # the server applies its own, larger limit
             with httpx.stream("POST", f"{self.base_url}/chat/completions", json=body, timeout=None) as r:
                 r.raise_for_status()
                 for line in r.iter_lines():
@@ -41,7 +42,10 @@ class ChatWorker(QThread):
                     if "error" in event:
                         self.failed.emit(event["error"].get("message", "error"))
                         return
-                    delta = event["choices"][0]["delta"]
+                    choice = event["choices"][0]
+                    if choice.get("finish_reason") == "length":
+                        self.truncated.emit()
+                    delta = choice["delta"]
                     if delta.get("reasoning_content"):
                         self.thought.emit(delta["reasoning_content"])
                     if delta.get("content"):
@@ -74,7 +78,7 @@ class ChatWorker(QThread):
         ask = [*self.messages[-7:-1], {"role": "user", "content": (
             f"{question}\n\nWrite one short web search query (at most 8 words) that finds the answer to "
             "the message above, in the context of this conversation. Reply with the query only.")}]
-        body = {"model": self.model, "messages": ask, "max_tokens": 60, "temperature": 0}
+        body = {"model": self.model, "messages": ask, "max_tokens": 256, "temperature": 0}  # room for reasoning before the query
         try:
             r = httpx.post(f"{self.base_url}/chat/completions", json=body, timeout=60)
             r.raise_for_status()
@@ -271,6 +275,7 @@ class ChatPage(QWidget):
         self.worker.status.connect(self._on_status)
         self.worker.notice.connect(self._on_notice)
         self.worker.sources.connect(self._on_sources)
+        self.worker.truncated.connect(self._on_truncated)
         self.worker.token.connect(self._on_token)
         self.worker.thought.connect(self._on_thought)
         self.worker.failed.connect(lambda err: self._on_failed(sid, err))
@@ -293,6 +298,9 @@ class ChatPage(QWidget):
 
     def _on_sources(self, results: list) -> None:
         self.found = results
+
+    def _on_truncated(self) -> None:
+        self.notice = self.tr("The reply hit the length limit and was cut off. Type \"continue\" to get the rest.")
 
     def _on_thought(self, text: str) -> None:
         self.thinking += text

@@ -74,89 +74,94 @@ Wykryto: %1</translation>
 <context>
     <name>ChatPage</name>
     <message>
-        <location filename="../ui/chat_page.py" line="115"/>
-        <location filename="../ui/chat_page.py" line="247"/>
+        <location filename="../ui/chat_page.py" line="119"/>
+        <location filename="../ui/chat_page.py" line="251"/>
         <source>The server is not running.</source>
         <translation>Serwer nie działa.</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="116"/>
+        <location filename="../ui/chat_page.py" line="120"/>
         <source>Start server</source>
         <translation>Uruchom serwer</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="123"/>
-        <location filename="../ui/chat_page.py" line="177"/>
+        <location filename="../ui/chat_page.py" line="127"/>
+        <location filename="../ui/chat_page.py" line="181"/>
         <source>New chat</source>
         <translation>Nowy czat</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="125"/>
+        <location filename="../ui/chat_page.py" line="129"/>
         <source>Delete</source>
         <translation>Usuń</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="136"/>
+        <location filename="../ui/chat_page.py" line="140"/>
         <source>Search the web</source>
         <translation>Szukaj w internecie</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="138"/>
+        <location filename="../ui/chat_page.py" line="142"/>
         <source>Searches the web for your message and gives the results to the model. Your message is sent to the search engine chosen in Settings.</source>
         <translation>Wyszukuje w internecie Twoją wiadomość i przekazuje wyniki modelowi. Wiadomość jest wysyłana do wyszukiwarki wybranej w Ustawieniach.</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="142"/>
+        <location filename="../ui/chat_page.py" line="146"/>
         <source>Message (Enter sends, Shift+Enter adds a line)</source>
         <translation>Wiadomość (Enter wysyła, Shift+Enter dodaje linię)</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="145"/>
+        <location filename="../ui/chat_page.py" line="149"/>
         <source>Send</source>
         <translation>Wyślij</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="204"/>
+        <location filename="../ui/chat_page.py" line="208"/>
         <source>You</source>
         <translation>Ty</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="204"/>
+        <location filename="../ui/chat_page.py" line="208"/>
         <source>Chata</source>
         <translation>Chata</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="228"/>
+        <location filename="../ui/chat_page.py" line="232"/>
         <source>Thinking…</source>
         <translation>Myślę…</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="228"/>
+        <location filename="../ui/chat_page.py" line="232"/>
         <source>Thinking</source>
         <translation>Myślenie</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="246"/>
+        <location filename="../ui/chat_page.py" line="250"/>
         <source>The server is starting…</source>
         <translation>Serwer startuje…</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="288"/>
+        <location filename="../ui/chat_page.py" line="293"/>
         <source>Searching the web…</source>
         <translation>Szukam w internecie…</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="288"/>
+        <location filename="../ui/chat_page.py" line="293"/>
         <source>Answering…</source>
         <translation>Odpowiadam…</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="292"/>
+        <location filename="../ui/chat_page.py" line="297"/>
         <source>Web search did not run, answering without it: %1</source>
         <translation>Wyszukiwanie nie zadziałało, odpowiadam bez niego: %1</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="312"/>
+        <location filename="../ui/chat_page.py" line="303"/>
+        <source>The reply hit the length limit and was cut off. Type &quot;continue&quot; to get the rest.</source>
+        <translation>Odpowiedź osiągnęła limit długości i została ucięta. Napisz „kontynuuj”, aby dostać resztę.</translation>
+    </message>
+    <message>
+        <location filename="../ui/chat_page.py" line="320"/>
         <source>Sources</source>
         <translation>Źródła</translation>
     </message>
