@@ -1,0 +1,79 @@
+"""Owns the server subprocess and reports its state to the UI."""
+import sys
+import urllib.request
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QProcess, QTimer, Signal
+
+STOPPED, STARTING, RUNNING, FAILED = "stopped", "starting", "running", "failed"
+
+
+class ServerManager(QObject):
+    state_changed = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.state = STOPPED
+        self.port = 8000
+        self.model_id = ""
+        self.device = ""
+        self.last_output = ""
+        self._proc: QProcess | None = None
+        self._timer = QTimer(self, interval=700)
+        self._timer.timeout.connect(self._poll)
+
+    @property
+    def base_url(self) -> str:
+        return f"http://127.0.0.1:{self.port}/v1"
+
+    def start(self, model_dir: Path, model_id: str, device: str, port: int) -> None:
+        if self._proc is not None:
+            return
+        self.port, self.model_id, self.device, self.last_output = port, model_id, device, ""
+        proc = QProcess(self)
+        proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        proc.readyReadStandardOutput.connect(self._read)
+        proc.finished.connect(self._finished)
+        proc.start(
+            sys.executable,
+            ["-m", "chata.server", "--model-dir", str(model_dir), "--model-id", model_id,
+             "--device", device, "--port", str(port)],
+        )
+        self._proc = proc
+        self._set(STARTING)
+        self._timer.start()
+
+    def stop(self) -> None:
+        if self._proc is None:
+            return
+        self._timer.stop()
+        proc, self._proc = self._proc, None
+        proc.finished.disconnect(self._finished)
+        proc.terminate()
+        if not proc.waitForFinished(3000):
+            proc.kill()
+            proc.waitForFinished(2000)
+        self._set(STOPPED)
+
+    def _read(self) -> None:
+        if self._proc:
+            self.last_output = (self.last_output + bytes(self._proc.readAllStandardOutput()).decode(errors="replace"))[-4000:]
+
+    def _finished(self, code: int, _status) -> None:
+        self._timer.stop()
+        self._proc = None
+        self._set(FAILED if self.state == STARTING or code != 0 else STOPPED)
+
+    def _poll(self) -> None:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/health", timeout=0.3):
+                ok = True
+        except OSError:
+            ok = False
+        if ok and self.state == STARTING:
+            self._set(RUNNING)
+
+    def _set(self, state: str) -> None:
+        if state != self.state:
+            self.state = state
+            self.state_changed.emit(state)

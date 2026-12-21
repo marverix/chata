@@ -1,0 +1,80 @@
+"""Hugging Face model search and size estimation."""
+import re
+from dataclasses import dataclass
+
+from huggingface_hub import HfApi
+
+BYTES_PER_PARAM = {"int4": 0.56, "int8": 1.05, "fp16": 2.0, "bf16": 2.0}
+_PARAMS_RE = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s?([BbMm])(?![a-zA-Z])")
+_QUANT_RE = re.compile(r"(int4|int8|fp16|bf16)", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class ModelHit:
+    repo_id: str
+    downloads: int
+    likes: int
+    params_b: float | None  # parsed from the name, None when unknown
+    quant: str | None  # parsed from the name, None when unknown
+
+    @property
+    def est_size_gb(self) -> float | None:
+        if self.params_b is None:
+            return None
+        return self.params_b * BYTES_PER_PARAM.get(self.quant or "int4", 0.56)
+
+
+def parse_name(repo_id: str) -> tuple[float | None, str | None]:
+    name = repo_id.split("/")[-1]
+    params = None
+    for value, unit in _PARAMS_RE.findall(name):
+        params = float(value) / (1000 if unit in "mM" else 1)
+    quant = _QUANT_RE.search(name)
+    return params, quant.group(1).lower() if quant else None
+
+
+OFFICIAL_AUTHOR = "OpenVINO"
+SERVER_SORTS = ("downloads", "likes", "trending_score", "created_at", "last_modified")
+PARAM_STEPS = (0.5, 1.0, 2.0, 3.0, 4.0, 7.0, 8.0, 14.0, 32.0, 70.0)  # billions, for the filter choices
+
+
+def search(query: str, limit: int = 300, token: str | None = None, official_only: bool = True,
+           sort: str = "downloads") -> list[ModelHit]:
+    """OpenVINO text models. `official_only` restricts them to the OpenVINO/ organisation."""
+    models = HfApi(token=token or None).list_models(
+        search=query or None,
+        filter="openvino",
+        pipeline_tag="text-generation",
+        author=OFFICIAL_AUTHOR if official_only else None,
+        sort=sort if sort in SERVER_SORTS else "downloads",
+        limit=limit,
+        expand=["downloads", "likes"],
+    )
+    hits = []
+    for m in models:
+        params, quant = parse_name(m.id)
+        hits.append(ModelHit(m.id, m.downloads or 0, m.likes or 0, params, quant))
+    return hits
+
+
+def exact_size_gb(repo_id: str, token: str | None = None) -> float:
+    info = HfApi(token=token or None).model_info(repo_id, files_metadata=True)
+    return sum(f.size or 0 for f in info.siblings or []) / 1024**3
+
+
+def filter_hits(hits: list[ModelHit], min_b: float | None, max_b: float | None,
+                include_unknown: bool = True) -> list[ModelHit]:
+    """Keep models within the parameter range.
+
+    Models whose size the name does not reveal cannot be judged: they are kept or dropped as a group.
+    """
+    return [
+        h for h in hits
+        if (include_unknown if h.params_b is None
+            else (min_b is None or h.params_b >= min_b) and (max_b is None or h.params_b <= max_b))
+    ]
+
+
+def sort_by_params(hits: list[ModelHit], descending: bool) -> list[ModelHit]:
+    known = sorted((h for h in hits if h.params_b is not None), key=lambda h: h.params_b, reverse=descending)
+    return known + [h for h in hits if h.params_b is None]

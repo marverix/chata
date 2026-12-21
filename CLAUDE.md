@@ -1,0 +1,160 @@
+# CLAUDE.md
+
+Guidance for Claude Code (and humans) working on **Chata**: a small cross-platform tray app that
+runs a local LLM on Intel hardware via OpenVINO and serves it over an OpenAI-compatible API,
+plus a minimal chat window. See `README.md` for the user-facing overview.
+
+## Language
+
+- **Code, comments, docstrings, commit messages, PR descriptions, docs: English.**
+- **UI strings in source: English (US).** Translations live in the Qt Linguist files
+  (`src/chata/i18n/chata_<locale>.ts`); Polish (`pl`) is the only translation so far.
+- **Talk to each person in the language they use.** The maintainer writes Polish; others may write
+  English. Don't switch the code or docs language to match the conversation.
+- Don't use pronouns for people unless stated; default to they/them.
+
+## Commands
+
+```bash
+uv sync                      # create .venv (Python >= 3.14 is required)
+uv run chata                 # start the app (needs a display; tray + window)
+uv run pytest                # tests (pure logic, no GUI, no model needed)
+uv run python -m chata.server --model-dir DIR --model-id ID --device GPU --port 8000   # server alone
+```
+
+Translations (`.qm` files are committed, rebuild them after changing `.ts`):
+
+```bash
+uv run pyside6-lupdate src/chata/*.py src/chata/ui/*.py -ts src/chata/i18n/chata_<locale>.ts
+uv run pyside6-lrelease src/chata/i18n/chata_<locale>.ts -qm src/chata/i18n/chata_<locale>.qm
+```
+
+Every user-visible string must go through `self.tr(...)` / `QApplication.translate`, and a new
+string needs a Polish entry in `chata_pl.ts` (then `lrelease`). Check there are no `unfinished`
+entries before finishing.
+
+## Architecture
+
+Three kinds of processes; keep their boundaries.
+
+1. **GUI process** (`app.py`, `ui/`): PySide6. `Launcher` detects hardware in a worker thread, then
+   builds the main window and the tray icon. Closing the window hides to the tray.
+2. **Server process** (`server.py`): FastAPI + OpenVINO GenAI, started and watched by
+   `server_manager.py` (`QProcess`, health polling). The GUI never loads a model itself.
+3. **Download process** (`fetch.py`, driven by `downloader.fetch`): a killable child that runs
+   `snapshot_download`; it reports JSON lines on stdout. It is a subprocess because hf-xet threads
+   cannot be interrupted from Python, which made in-process cancel impossible.
+
+Modules:
+
+| Module | Role |
+|---|---|
+| `hardware.py` | Detect CPU vendor, RAM, OpenVINO devices, memory bandwidth. Intel-only gate (`is_intel`, `is_supported_os`) |
+| `estimate.py` | Capacity model: what fits, expected tokens/s, `comfortable_max_params` |
+| `hf.py` | Hugging Face search (OpenVINO org by default), name parsing, filters/sorts |
+| `downloader.py` | Cache layout, manifest, size/hash verification, repair, delete |
+| `toolcalls.py` | Parse model-written tool calls into OpenAI `tool_calls` |
+| `websearch.py` | Chat web search: Wikipedia (no key) or Brave API; builds the prompt with results |
+| `reasoning.py` | Split `<think>` reasoning from answers (shared by server and chat) |
+| `sessions.py` | SQLite chat sessions |
+| `settings.py` | JSON settings (HF token, language, port, search engine and key...) |
+| `language.py` | Discover and install Qt translators |
+
+## Rules that came from real bugs
+
+- **Qt signals carry 32-bit ints.** Use `Signal(object, object)` for byte counts; `Signal(int, int)`
+  overflowed on large models.
+- **Never show a modal dialog without buttons** (the startup splash once froze the whole UI).
+  Use a non-modal widget.
+- **Don't call `QThread.quit()` from the worker thread** or rely on it for shutdown. Use queued
+  signals to a slot owned by the long-lived object.
+- **Integrity is manifest-based.** A model counts as installed only if `.chata-manifest.json`
+  matches the files on disk (quick = sizes, deep = sha256 from the Hub). Killing a download must
+  never leave a model that looks complete.
+- **The server handles one generation at a time** (pipeline lock). A client that disconnects must
+  stop its generation (`abandoned` event + `StreamingStatus.STOP`), otherwise every later request
+  queues behind it.
+- **Never prefill a long prompt in one pass on an iGPU.** opencode sends thousands of tokens per
+  request; one big prefill exceeds the i915 hang timeout (`dmesg`: `Fence expiration time out`), the
+  GPU resets, OpenCL reports `CL_OUT_OF_RESOURCES` / `clWaitForEvents -14`, and the pipeline stays
+  broken. `server.load_pipeline` uses chunked prefill (`dynamic_split_fuse`) plus a prefix cache,
+  and `generate` reloads the pipeline after any failure.
+- **Errors must reach the client.** A generation exception becomes an SSE `error` event (or HTTP 500),
+  never an empty reply: opencode reports an empty reply as "Response remained empty after two
+  continuations", which hides the real cause.
+- **Streaming responses must send bytes regularly.** While the prompt is being processed the server
+  emits `: keepalive` comments; clients (opencode) time out on silence.
+- **Tool calls**: pass `tools` to the chat template via `ChatHistory.set_tools`, and keep
+  `assistant.tool_calls` / `tool` messages in the history (`server.clean`). Models write calls as
+  text in their own syntax; `toolcalls.parse` supports Hermes/Qwen JSON, Qwen3-Coder XML and
+  Liquid LFM pythonic. A new model family with a new syntax means a new parser plus a test.
+- **`hf` API quirks**: `expand=usedStorage` is rejected, so model size is parsed from the repo
+  name; the `?` size shown in the UI means the name has no `NB` marker.
+- **Don't use `pkill -f chata.server`** in a shell that itself has "chata" in its command line.
+  Kill by PID. SIGTERM does not stop a server mid-generation (uvicorn waits); use SIGKILL.
+
+## Reasoning and Markdown in the chat
+
+- The server sends reasoning as `reasoning_content` deltas, separate from `content` (DeepSeek style;
+  opencode understands it). Some templates write `<think>` into the prompt themselves, so the reply has
+  only `</think>`; `server.opens_thinking` detects that from the rendered prompt.
+- Sessions store replies as `<think>…</think>answer` (`reasoning.compose`); `split_stored` also reads
+  older messages that have a bare `</think>`.
+- **Never pass `<think>` / `</think>` to the Markdown parser.** A raw closing tag starts an HTML block,
+  and every table and list after it rendered empty. The transcript renders reasoning and answer
+  separately (`ui/markdown.py`); reasoning is muted and collapsed, a `think:` link toggles it.
+- The model is sent earlier answers without their reasoning.
+
+## Web search in the chat
+
+- The chat window searches itself (`ChatWorker._with_search`) and puts the results in front of the last
+  question; it does not rely on the model calling a tool, which small models do badly.
+- This is the only place where the GUI sends user text outside the machine, to the engine chosen in
+  Settings, and only while the "Search the web" toggle is on. Keep it that way and keep it visible.
+- Wikipedia is the default (no key, official API, article introductions) but covers encyclopedic
+  knowledge only; Brave Search (API key) covers the web. DuckDuckGo was removed: its HTML endpoint answers
+  automated traffic with a challenge page. Wikimedia blocks generic User-Agents (403/429) and wants a real project URL or contact in it:
+  `websearch.PROJECT_CONTACT` is still a placeholder and must be replaced before release.
+- A failed search never blocks the reply: the chat answers without results and shows a notice.
+
+## Conventions
+
+- Match the surrounding code: naming, comment density, idioms. Comments explain *why*, not *what*.
+- Keep logic that can be tested (`estimate`, `hf`, `toolcalls`, `downloader`) free of Qt imports.
+- Add or update a test for any behavior change in those modules. GUI code is not unit tested;
+  say so explicitly when you changed GUI code without running it.
+- Python 3.14 features are fine (`requires-python = ">=3.14"`).
+- Dependencies: `uv add` / `uv remove`; commit `uv.lock`. This is a standalone uv project; do not
+  nest it inside another uv workspace (uv would add it as a member and rewrite that lock).
+- Anything that builds `Settings`, `SessionStore` or `paths.*` in a script or test must point
+  `XDG_CONFIG_HOME` / `XDG_DATA_HOME` / `XDG_CACHE_HOME` at a temp dir first; otherwise it writes to the
+  real per-user files (a settings save once could have overwritten a real token).
+- Secrets: the HF and Brave tokens is stored in plain JSON with mode 0600. Never log it or pass it on a
+  command line; the download child receives it through the `HF_TOKEN` environment variable.
+- Platforms: Windows and Linux. macOS is not supported yet (Intel-only app). Keep paths via
+  `platformdirs` (`paths.py`), never hard-code `~/.cache`.
+
+## Testing in sandboxes and CI
+
+- A headless box usually lacks `libGL`, so the Qt GUI cannot start there. Test logic, not widgets.
+- The OpenVINO CPU device works without a GPU; a small model such as `LiquidAI/LFM3-1.7B`
+  exported with int4 weights is enough for end-to-end server tests
+  (`fastapi.testclient.TestClient(build_app(dir, id, "CPU"))`). On a machine with a real iGPU, test
+  with `--device GPU` and a captured opencode request (a logging proxy between opencode and the
+  server shows exactly what is sent and returned).
+- Long prompts are slow on CPU. Always cap `max_tokens` in tests and set a timeout.
+- The server logs one line per request and one per completion (time to first token, tok/s) to
+  stderr. Use them when diagnosing "the server is silent" reports; opencode sends several thousand
+  tokens of system prompt and tool definitions per request, so prefill dominates.
+
+## Known gaps
+
+- Conversion of non-OpenVINO models (optimum-intel export) is not implemented; only ready
+  `OpenVINO/*` and compatible repos can be downloaded.
+- Resume after a cancelled download is not verified.
+- Packaging: child processes are started as `python -m chata.server` / `python -m chata.fetch`,
+  which needs rework for a frozen/installer build.
+- Cold prefill of a ~7k-token opencode prompt takes ~50 s on the Iris Xe with a 2.6B model; only the
+  first turn pays it (prefix cache), but shrinking opencode's tool set would help.
+- Server stderr is not shown in the GUI.
+- The tray icon on GNOME needs an AppIndicator extension.
