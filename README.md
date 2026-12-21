@@ -13,6 +13,20 @@ uv run chata
 Models are cached in the per-user cache dir (`~/.cache/chata/models` on Linux).
 Settings and chat sessions live in the per-user config and data dirs.
 
+## Download
+Ready-to-run builds are attached to every [release](https://github.com/marverix/chata/releases): unpack
+`chata-<version>-linux-x86_64.tar.gz` or `chata-<version>-windows-x86_64.zip` and start `chata` (`chata.exe`).
+On Linux the Qt interface needs `libxcb-cursor0` (`sudo apt install libxcb-cursor0`).
+
+## Releases and CI
+- Pull requests to `master` are built and tested (`.github/workflows/ci.yml`).
+- A merge to `master` runs the same checks, then works out the next version from
+  [Conventional Commits](https://www.conventionalcommits.org/) (`cdqag/action-semver@v2`), creates the GitHub
+  release and attaches PyInstaller builds for Linux and Windows (`.github/workflows/release.yml`).
+- Use commit messages like `feat: ...`, `fix: ...`, and `feat!: ...` or a `BREAKING CHANGE:` footer for a
+  major bump. With squash merges the pull request title becomes the commit message, so write it that way.
+- Local build: `uv run --group build pyinstaller --noconfirm packaging/chata.spec` (result in `dist/chata`).
+
 ## Web search in the chat
 Tick "Search the web" next to the message box. Chata searches for your message, gives the results to the
 model and lists the sources under the answer. Wikipedia works without a key (encyclopedic knowledge only); Brave Search (API key)

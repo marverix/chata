@@ -9,7 +9,6 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -19,6 +18,7 @@ from pathlib import Path
 from huggingface_hub import HfApi, snapshot_download
 from tqdm.auto import tqdm
 
+from chata import launch
 from chata.paths import models_dir
 
 ProgressFn = Callable[[int, int], None]  # (bytes done, bytes total)
@@ -208,7 +208,8 @@ def fetch(repo_id: str, progress: ProgressFn, stage: StageFn = lambda _s: None, 
     env = dict(os.environ)
     if token:
         env["HF_TOKEN"] = token  # not in argv: command lines are visible to other users
-    cmd = [sys.executable, "-m", "chata.fetch", repo_id] + (["--verify"] if verify else [])
+    program, args = launch.command("chata.fetch", [repo_id] + (["--verify"] if verify else []))
+    cmd = [program, *args]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
 
     errors: list[str] = []

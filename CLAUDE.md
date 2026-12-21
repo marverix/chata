@@ -55,6 +55,7 @@ Modules:
 | `downloader.py` | Cache layout, manifest, size/hash verification, repair, delete |
 | `toolcalls.py` | Parse model-written tool calls into OpenAI `tool_calls` |
 | `websearch.py` | Chat web search: Wikipedia (no key) or Brave API; builds the prompt with results |
+| `launch.py` | How child processes start (`python -m ...` from source, `--chata-module` when frozen) |
 | `reasoning.py` | Split `<think>` reasoning from answers (shared by server and chat) |
 | `sessions.py` | SQLite chat sessions |
 | `settings.py` | JSON settings (HF token, language, port, search engine and key...) |
@@ -123,6 +124,26 @@ Modules:
   `websearch.PROJECT_CONTACT` holds the repository URL; keep it pointing at the real project.
 - A failed search never blocks the reply: the chat answers without results and shows a notice.
 
+## CI, versions and releases
+
+- **Commit messages and PR titles use Conventional Commits** (`feat:`, `fix:`, `docs:`, `feat!:` /
+  `BREAKING CHANGE:`). The release version is computed from them by `cdqag/action-semver@v2`
+  (needs `fetch-depth: 0`); every other type is a patch bump, `feat` is minor, breaking is major. Non
+  conventional commits only produce a warning (the history before the first release has some).
+- `ci.yml` builds and tests pull requests and is also called by `release.yml`. A push to `master` runs
+  test → next version → `gh release create` → matrix build (Linux, Windows) → archives uploaded to that
+  release. Nothing is committed back, so there is no loop; the version is stamped into
+  `src/chata/_version.py` on the runner only.
+- The binary is a PyInstaller **one-folder** build (`packaging/chata.spec`), not one file: the app starts
+  its server and downloader as children of itself and one-file would unpack ~400 MB again for each.
+- Children of a frozen app are started as `chata --chata-module chata.server ...` (`launch.py`). Any new
+  child process must go through `launch.command`, and any module started that way must be listed in
+  `hiddenimports` in the spec, because nothing imports it statically.
+- The smoke test in the workflow runs those entry points and a Qt import from the built binary. Keep it
+  when changing the spec; a build that merely exists can still fail at start.
+- The Windows build is windowed (no console); `launch._restore_std_streams` gives children their stdout
+  back so the progress protocol works. It has not been run on a real Windows machine yet.
+
 ## Conventions
 
 - Match the surrounding code: naming, comment density, idioms. Comments explain *why*, not *what*.
@@ -158,8 +179,8 @@ Modules:
 - Conversion of non-OpenVINO models (optimum-intel export) is not implemented; only ready
   `OpenVINO/*` and compatible repos can be downloaded.
 - Resume after a cancelled download is not verified.
-- Packaging: child processes are started as `python -m chata.server` / `python -m chata.fetch`,
-  which needs rework for a frozen/installer build.
+- Packaging: PyInstaller folders only (no installer, no code signing). Windows and macOS are untested;
+  Linux needs `libxcb-cursor0` installed. Builds are ~430 MB because OpenVINO is bundled whole.
 - Cold prefill of a ~7k-token opencode prompt takes ~50 s on the Iris Xe with a 2.6B model; only the
   first turn pays it (prefix cache), but shrinking opencode's tool set would help.
 - Server stderr is not shown in the GUI.

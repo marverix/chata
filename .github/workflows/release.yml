@@ -1,0 +1,119 @@
+name: Release
+
+# After a merge to master: test, work out the next version from Conventional Commits, publish a
+# GitHub release, then build the application for each platform and attach it to that release.
+on:
+  push:
+    branches: [master]
+
+concurrency:
+  group: release
+  cancel-in-progress: false  # never cancel a release half way
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  version:
+    name: Next version
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.semver.outputs.new-version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the action reads the whole history since the last release
+
+      - name: Determine the version
+        id: semver
+        uses: cdqag/action-semver@v2
+
+  release:
+    name: GitHub release
+    needs: version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create the release
+        run: >
+          gh release create "v${VERSION}"
+          --target "${GITHUB_SHA}"
+          --title "v${VERSION}"
+          --generate-notes
+
+  binaries:
+    name: Binary (${{ matrix.target }})
+    needs: [version, release]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false  # one platform failing must not discard the others
+      matrix:
+        include:
+          # Oldest runner image: a binary links against the glibc it was built with.
+          - os: ubuntu-22.04
+            target: linux-x86_64
+          - os: windows-latest
+            target: windows-x86_64
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+      QT_QPA_PLATFORM: offscreen
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install Qt runtime libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgl1 libegl1 libxkbcommon0 libdbus-1-3 libfontconfig1 libglib2.0-0
+
+      - name: Install dependencies
+        run: uv sync --locked --group build
+
+      - name: Stamp the version
+        run: printf '__version__ = "%s"\n' "${VERSION}" > src/chata/_version.py
+
+      - name: Build with PyInstaller
+        run: uv run --group build pyinstaller --noconfirm --distpath dist --workpath build packaging/chata.spec
+
+      # The app starts its server and downloader as children of itself, so check those entry points
+      # and that Qt was bundled, not just that the executable exists.
+      - name: Smoke test the build
+        run: |
+          exe="dist/chata/chata"
+          if [ "$RUNNER_OS" = "Windows" ]; then exe="$exe.exe"; fi
+          "$exe" --version
+          for module in chata.server chata.fetch; do
+            "$exe" --chata-module "$module" --help > help.txt 2>&1 || { cat help.txt; exit 1; }
+            grep -q "usage" help.txt || { cat help.txt; exit 1; }
+          done
+          "$exe" --chata-module chata.ui.markdown
+
+      - name: Archive (Linux)
+        if: runner.os == 'Linux'
+        run: tar -czf "chata-${VERSION}-${{ matrix.target }}.tar.gz" -C dist chata
+
+      - name: Archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path dist/chata -DestinationPath "chata-$env:VERSION-${{ matrix.target }}.zip"
+
+      - name: Attach to the release
+        run: gh release upload "v${VERSION}" chata-${VERSION}-${{ matrix.target }}.* --clobber

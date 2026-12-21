@@ -1,9 +1,10 @@
 """Owns the server subprocess and reports its state to the UI."""
-import sys
 import urllib.request
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QProcess, QTimer, Signal
+
+from chata import launch
 
 STOPPED, STARTING, RUNNING, FAILED = "stopped", "starting", "running", "failed"
 
@@ -34,11 +35,10 @@ class ServerManager(QObject):
         proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         proc.readyReadStandardOutput.connect(self._read)
         proc.finished.connect(self._finished)
-        proc.start(
-            sys.executable,
-            ["-m", "chata.server", "--model-dir", str(model_dir), "--model-id", model_id,
-             "--device", device, "--port", str(port)],
-        )
+        program, args = launch.command(
+            "chata.server",
+            ["--model-dir", str(model_dir), "--model-id", model_id, "--device", device, "--port", str(port)])
+        proc.start(program, args)
         self._proc = proc
         self._set(STARTING)
         self._timer.start()

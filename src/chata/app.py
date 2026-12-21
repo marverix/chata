@@ -6,6 +6,7 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QLabel, QMenu, QMessageBox, QSystemTrayIcon
 
 from chata import APP_DISPLAY_NAME, estimate, hardware, language
+from chata import launch
 from chata import server_manager as sm
 from chata.settings import Settings
 from chata.ui.icons import app_icon
@@ -63,7 +64,7 @@ class Launcher(QObject):
     def restart(self) -> None:
         self.manager.stop()
         self.window.models.shutdown()
-        QProcess.startDetached(sys.executable, ["-m", "chata"])
+        QProcess.startDetached(*launch.restart_command())
         self.app.quit()
 
     def _build_tray(self) -> None:
