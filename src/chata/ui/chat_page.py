@@ -20,7 +20,7 @@ class ChatWorker(QThread):
     token = Signal(str)
     thought = Signal(str)  # a piece of the model's reasoning
     failed = Signal(str)
-    truncated = Signal()  # the reply stopped at the server's token limit
+    truncated = Signal(str)  # the reply ended early: "length" (token limit) or "repetition" (model looped)
     status = Signal(str)  # what the worker is doing before the first token
     notice = Signal(str)  # a problem that does not stop the answer (e.g. search failed)
     sources = Signal(object)  # list[websearch.Result] actually given to the model
@@ -44,7 +44,7 @@ class ChatWorker(QThread):
                         return
                     choice = event["choices"][0]
                     if choice.get("finish_reason") == "length":
-                        self.truncated.emit()
+                        self.truncated.emit(choice.get("chata_stop") or "length")
                     delta = choice["delta"]
                     if delta.get("reasoning_content"):
                         self.thought.emit(delta["reasoning_content"])
@@ -300,8 +300,12 @@ class ChatPage(QWidget):
     def _on_sources(self, results: list) -> None:
         self.found = results
 
-    def _on_truncated(self) -> None:
-        self.notice = self.tr("The reply hit the length limit and was cut off. Type \"continue\" to get the rest.")
+    def _on_truncated(self, reason: str) -> None:
+        if reason == "repetition":
+            self.notice = self.tr("The model got stuck repeating itself and was stopped. Ask again or rephrase; "
+                                  "a larger model may cope better.")
+        else:
+            self.notice = self.tr("The reply hit the length limit and was cut off. Type \"continue\" to get the rest.")
 
     def _on_thought(self, text: str) -> None:
         self.thinking += text

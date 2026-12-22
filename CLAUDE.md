@@ -57,6 +57,7 @@ Modules:
 | `toolcalls.py` | Parse model-written tool calls into OpenAI `tool_calls` |
 | `websearch.py` | Chat web search: Wikipedia (no key) or LangSearch API; builds the prompt with results |
 | `launch.py` | How child processes start (`python -m ...` from source, `--chata-module` when frozen) |
+| `loops.py` | Detect a model stuck repeating itself (`LoopGuard`), used by the server to stop it |
 | `reasoning.py` | Split `<think>` reasoning from answers (shared by server and chat) |
 | `sessions.py` | SQLite chat sessions |
 | `settings.py` | JSON settings (HF token, language, port, search engine and key...) |
@@ -90,6 +91,12 @@ Modules:
 - **Errors must reach the client.** A generation exception becomes an SSE `error` event (or HTTP 500),
   never an empty reply: opencode reports an empty reply as "Response remained empty after two
   continuations", which hides the real cause.
+- **Greedy decoding makes small models loop forever.** Qwen3.5's `generation_config.json` sets no sampling,
+  so it was decoded greedily and repeated its reasoning until the token cap. `server.apply_default_sampling`
+  switches such a config to Qwen's recommended sampling (with `presence_penalty`), unless the model's own
+  config samples (LFM3 does) or the client sent a temperature. `loops.LoopGuard` is the safety net: it
+  stops a reply whose tail is one block repeated; the server reports `finish_reason: "length"` plus
+  `chata_stop: "repetition"`, and the chat shows its own notice. Both are tuned on Qwen3.5-0.8B only.
 - **Streaming responses must send bytes regularly.** While the prompt is being processed the server
   emits `: keepalive` comments; clients (opencode) time out on silence.
 - **Tool calls**: pass `tools` to the chat template via `ChatHistory.set_tools`, and keep

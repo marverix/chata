@@ -156,12 +156,17 @@ Wykryto: %1</translation>
         <translation>Wyszukiwanie nie zadziałało, odpowiadam bez niego: %1</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="304"/>
+        <location filename="../ui/chat_page.py" line="305"/>
+        <source>The model got stuck repeating itself and was stopped. Ask again or rephrase; a larger model may cope better.</source>
+        <translation>Model utknął w powtarzaniu się i został zatrzymany. Zadaj pytanie ponownie lub sformułuj je inaczej; większy model może sobie lepiej poradzić.</translation>
+    </message>
+    <message>
+        <location filename="../ui/chat_page.py" line="308"/>
         <source>The reply hit the length limit and was cut off. Type &quot;continue&quot; to get the rest.</source>
         <translation>Odpowiedź osiągnęła limit długości i została ucięta. Napisz „kontynuuj”, aby dostać resztę.</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="321"/>
+        <location filename="../ui/chat_page.py" line="325"/>
         <source>Sources</source>
         <translation>Źródła</translation>
     </message>

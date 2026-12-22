@@ -21,11 +21,12 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
-from chata import layout, paths, reasoning, toolcalls
+from chata import layout, loops, paths, reasoning, toolcalls
 
 KEEPALIVE_S = 10
 QUIET = (reasoning.CONTENT, "")  # queue item meaning "nothing arrived"
-FINISH = "finish"  # queue item ("finish", "length") when the reply hit the token limit
+FINISH = "finish"  # queue item ("finish", "length" | "repetition") when the reply ended early
+REPETITION = "repetition"
 PREFILL_CHUNK = 512  # tokens per forward pass while reading the prompt
 KV_CACHE_GB = 2
 MAX_NEW_TOKENS = 8192
@@ -60,12 +61,17 @@ def clean(m: dict) -> dict:
 
 
 def chunk(cid: str, model_id: str, delta: dict, finish: str | None = None) -> str:
+    """One SSE event. A reply stopped for repeating itself is reported as `length` (the standard way to say
+    "ended early"), with `chata_stop` naming the real reason for clients that know it (the chat window)."""
+    choice = {"index": 0, "delta": delta, "finish_reason": "length" if finish == REPETITION else finish}
+    if finish == REPETITION:
+        choice["chata_stop"] = REPETITION
     body = {
         "id": cid,
         "object": "chat.completion.chunk",
         "created": int(time.time()),
         "model": model_id,
-        "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
+        "choices": [choice],
     }
     return f"data: {json.dumps(body)}\n\n"
 
@@ -161,6 +167,23 @@ def error_event(e: Exception) -> str:
     return f"data: {json.dumps(body)}\n\ndata: [DONE]\n\n"
 
 
+# Sampling for a model whose generation_config.json sets none. Decoding greedily makes small models repeat
+# themselves forever (Qwen3.5 did, inside its reasoning). Values are Qwen's own recommendation for thinking
+# and for plain replies (Qwen/Qwen3.5-4B model card); presence_penalty is what discourages the repeating.
+THINKING_SAMPLING = {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "presence_penalty": 1.5}
+PLAIN_SAMPLING = {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "presence_penalty": 1.5}
+
+
+def apply_default_sampling(cfg, thinking: bool) -> bool:
+    """Switch a greedy config to sampling; True if it did. Call only when the client asked for nothing."""
+    if cfg.do_sample:
+        return False  # the model's own config already samples (e.g. LFM3: temperature, repetition penalty)
+    cfg.do_sample = True
+    for name, value in (THINKING_SAMPLING if thinking else PLAIN_SAMPLING).items():
+        setattr(cfg, name, value)
+    return True
+
+
 def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
     pipe = load_pipeline(model_dir, device)
     lock = threading.Lock()
@@ -182,11 +205,26 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
         history = ov.ChatHistory([clean(m) for m in req.messages])
         if req.tools and req.tool_choice != "none":
             history.set_tools(req.tools)
+        guard = loops.LoopGuard()
+
+        def guarded(tok: str):
+            """Stop a model that repeats itself; otherwise defer to the caller's streamer."""
+            status = streamer(tok) if streamer else None
+            if guard.feed(tok):
+                return ov.StreamingStatus.STOP
+            return ov.StreamingStatus.RUNNING if status is None else status
+
         with lock:
             try:
+                thinking = opens_thinking(pipe, history)
                 if on_start:
-                    on_start(opens_thinking(pipe, history))
-                return run(pipe, history, cfg, streamer), cfg.max_new_tokens
+                    on_start(thinking)
+                if req.temperature is None and apply_default_sampling(cfg, thinking):
+                    log("model has no sampling settings; using the recommended defaults instead of greedy decoding")
+                result = run(pipe, history, cfg, guarded)
+                if guard.hit:
+                    log("stopped: the model was repeating itself")
+                return result, cfg.max_new_tokens, guard.hit
             except Exception as e:
                 message = str(e)
                 log(f"generation failed: {first_line(message)}")
@@ -211,7 +249,7 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
 
         if not req.stream:
             opened: list[bool] = []
-            result, limit = await run_in_threadpool(generate, req, None, opened.append)
+            result, limit, looped = await run_in_threadpool(generate, req, None, opened.append)
             text = str(result)
             thinking, text = reasoning.split(text, thinking=bool(opened and opened[0]))
             calls: list[dict] = []
@@ -228,8 +266,9 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
                 "created": int(time.time()),
                 "model": model_id,
                 "choices": [
-                    {"index": 0, "finish_reason": "tool_calls" if calls else ("length" if hit_limit(result, limit) else "stop"),
-                     "message": message}
+                    {"index": 0, "finish_reason": "tool_calls" if calls else (
+                        "length" if looped or hit_limit(result, limit) else "stop"),
+                     "message": message, **({"chata_stop": REPETITION} if looped else {})}
                 ],
                 "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
             }
@@ -314,10 +353,12 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
             log(f"request: {len(req.messages)} messages, {len(req.tools or [])} tools, "
                 f"{len(json.dumps(req.messages))} chars, stream")
             try:
-                result, limit = generate(req, counting, splitter.start)
+                result, limit, looped = generate(req, counting, splitter.start)
                 for piece in splitter.flush():
                     put(piece)
-                if hit_limit(result, limit):
+                if looped:
+                    put((FINISH, REPETITION))
+                elif hit_limit(result, limit):
                     put((FINISH, "length"))
             except Exception as e:  # noqa: BLE001 - reported to the client instead of an empty reply
                 put(e)
