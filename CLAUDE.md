@@ -60,6 +60,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 | `models/hf.py` | Hugging Face search (OpenVINO org by default), name parsing, filters/sorts |
 | `models/downloader.py` | Cache layout, manifest, size/hash verification, repair, delete |
 | `models/fetch.py` | The killable download child process (`python -m chata.models.fetch`) |
+| `models/families.py` | Model family from the start of the repo name (`Qwen3.5-...` → `qwen`), picks the logo in `assets/models/` |
 | `models/layout.py` | Text model (`openvino_model.xml`, `LLMPipeline`) vs vision-language model (`openvino_language_model.xml`, `VLMPipeline`) |
 | `llm/toolcalls.py` | Parse model-written tool calls into OpenAI `tool_calls` |
 | `llm/reasoning.py` | Split `<think>` reasoning from answers (shared by server and chat) |
@@ -136,6 +137,10 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 - QSS images (check mark, chevron) are rendered to PNG in `paths.ui_cache_dir()` at startup.
 - The logo mark is the server status: empty ring = stopped, green glow = running, amber pulse = starting,
   red = failed. The same mark is the window and tray icon. `MainWindow.tabs` is a `NavStack` (name kept).
+- Model logos are PNGs in `assets/models/`, named after the family (`qwen.png`); `models/families.py` matches the start of
+  the model name (word boundary, longest prefix, `ALIASES` for Mixtral and friends). To support a family, add a file (96 px,
+  org avatar from the Hugging Face API `/api/organizations/<org>/avatar`) and, if needed, an alias. No logo: the line cube.
+  The logos belong to their owners and are only used to identify the model.
 - Qt rich text has no rounded corners, so the user's chat message is a tinted table block (`markdown.user_bubble`).
 - `lupdate` does not see `self.tr()` inside f-strings; put the call in a variable first.
 - GUI changes were checked with offscreen screenshots only, not on a real desktop, HiDPI or Windows.

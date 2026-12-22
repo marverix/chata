@@ -194,7 +194,12 @@ class ModelsPage(QWidget):
         icon.setObjectName("ModelIcon")
         icon.setFixedSize(42, 42)
         icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        icon.setPixmap(icons.pixmap("models", theme.MUTED, 22))
+        logo = icons.model_logo(repo)
+        if logo is not None:  # a family we know; the tile draws its own outline
+            icon.setObjectName("ModelLogo")
+            icon.setPixmap(logo)
+        else:
+            icon.setPixmap(icons.pixmap("models", theme.MUTED, 22))
         outer.addWidget(icon)
         info = QVBoxLayout()
         info.setSpacing(0)

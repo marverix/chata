@@ -7,7 +7,7 @@ failed) and an empty ring when the server is stopped.
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QPointF, QRectF, QSize, Qt, QVariantAnimation
-from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPen, QPixmap, QRadialGradient
+from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QAbstractButton
 
@@ -59,6 +59,35 @@ def pixmap(name: str, color: str, size: int, scale: float = 2.0) -> QPixmap:
 def icon(name: str, color: str = theme.INK) -> QIcon:
     """A single-colour icon for a button (use `theme.BG` on a filled primary button)."""
     return QIcon(pixmap(name, color, 24))
+
+
+def model_logo(repo_id: str, size: int = 42, scale: float = 2.0) -> QPixmap | None:
+    """The logo of a model's family as a rounded tile, or None when we have none."""
+    from chata.models import families
+
+    path = families.icon_path(repo_id)
+    if path is None:
+        return None
+    logo = QPixmap(str(path))
+    if logo.isNull():
+        return None
+    px = int(size * scale)
+    pm = QPixmap(px, px)
+    pm.setDevicePixelRatio(scale)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+    tile = QRectF(0, 0, size, size)
+    clip = QPainterPath()
+    clip.addRoundedRect(tile, 14, 14)
+    p.setClipPath(clip)
+    p.drawPixmap(tile, logo, QRectF(logo.rect()))
+    p.setClipping(False)
+    p.setPen(QPen(QColor(theme.LINE), 1.5))  # the same hairline the other tiles have
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawRoundedRect(tile.adjusted(0.75, 0.75, -0.75, -0.75), 13.5, 13.5)
+    p.end()
+    return pm
 
 
 def line_icon(name: str, color: str = theme.MUTED, active: str = theme.INK) -> QIcon:
