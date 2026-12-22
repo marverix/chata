@@ -165,8 +165,12 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 
 ## Web search in the chat
 
-- The chat window searches itself (`ChatWorker._with_search`) and puts the results in front of the last
-  question; it does not rely on the model calling a tool, which small models do badly.
+- Two modes, chosen per model. `/health` reports `tools: true` when the model's chat template renders `tools`
+  (`server.template_supports_tools`). Then `ChatWorker._run_with_tool` offers a `web_search` tool and the model
+  decides when to search (at most `MAX_SEARCHES` per answer; results are numbered across searches so the
+  `[n]` citations match the Sources list). Without tool support, `ChatWorker._with_search` searches for every
+  message itself and puts the results in front of the last question. Checked end to end on LFM3-1.7B (CPU):
+  "Hi" makes no search, a factual question does; other families are untested.
 - This is the only place where the GUI sends user text outside the machine, to the engine picked in
   the chat (the globe button next to the message box: off, Wikipedia, LangSearch), and only while one is picked.
   Settings holds only the LangSearch key; without it the menu offers Wikipedia alone. Keep it that way and keep it visible.

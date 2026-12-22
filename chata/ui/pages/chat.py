@@ -19,6 +19,9 @@ from chata.ui.kit import icons, theme
 from chata.ui.kit.widgets import chip
 
 
+MAX_SEARCHES = 3  # per answer, when the model calls the search tool itself
+
+
 class ChatWorker(QThread):
     token = Signal(str)
     thought = Signal(str)  # a piece of the model's reasoning
@@ -34,27 +37,85 @@ class ChatWorker(QThread):
 
     def run(self) -> None:
         try:
-            messages = self._with_search() if self.search else self.messages
-            body = {"model": self.model, "messages": messages, "stream": True}  # the server applies its own, larger limit
-            with httpx.stream("POST", f"{self.base_url}/chat/completions", json=body, timeout=None) as r:
-                r.raise_for_status()
-                for line in r.iter_lines():
-                    if not line.startswith("data: ") or line.endswith("[DONE]"):
-                        continue
-                    event = json.loads(line[6:])
-                    if "error" in event:
-                        self.failed.emit(event["error"].get("message", "error"))
-                        return
-                    choice = event["choices"][0]
-                    if choice.get("finish_reason") == "length":
-                        self.truncated.emit(choice.get("chata_stop") or "length")
-                    delta = choice["delta"]
-                    if delta.get("reasoning_content"):
-                        self.thought.emit(delta["reasoning_content"])
-                    if delta.get("content"):
-                        self.token.emit(delta["content"])
+            if self.search and self._model_calls_tools():
+                self._run_with_tool()
+            else:
+                self._stream(self._with_search() if self.search else self.messages)
         except (httpx.HTTPError, ValueError) as e:
             self.failed.emit(str(e))
+
+    def _model_calls_tools(self) -> bool:
+        """Does the server's model have a chat template for tools? Then it decides itself when to search."""
+        try:
+            r = httpx.get(self.base_url.removesuffix("/v1") + "/health", timeout=5)
+            return bool(r.json().get("tools"))
+        except (httpx.HTTPError, ValueError):
+            return False
+
+    def _stream(self, messages: list[dict], tools: list[dict] | None = None) -> tuple[str, list[dict]] | None:
+        """One streamed completion. Returns (the text written, the tool calls made), or None after a failure."""
+        body = {"model": self.model, "messages": messages, "stream": True}  # the server applies its own, larger limit
+        if tools:
+            body["tools"] = tools
+        text, calls = "", {}
+        with httpx.stream("POST", f"{self.base_url}/chat/completions", json=body, timeout=None) as r:
+            r.raise_for_status()
+            for line in r.iter_lines():
+                if not line.startswith("data: ") or line.endswith("[DONE]"):
+                    continue
+                event = json.loads(line[6:])
+                if "error" in event:
+                    self.failed.emit(event["error"].get("message", "error"))
+                    return None
+                choice = event["choices"][0]
+                if choice.get("finish_reason") == "length":
+                    self.truncated.emit(choice.get("chata_stop") or "length")
+                delta = choice["delta"]
+                if delta.get("reasoning_content"):
+                    self.thought.emit(delta["reasoning_content"])
+                if delta.get("content"):
+                    text += delta["content"]
+                    self.token.emit(delta["content"])
+                for call in delta.get("tool_calls") or []:  # the server sends each call whole
+                    calls[call["index"]] = {k: v for k, v in call.items() if k != "index"}
+        return text, [calls[i] for i in sorted(calls)]
+
+    def _run_with_tool(self) -> None:
+        """The model may call `web_search` (a few times at most); we run it and hand the results back."""
+        messages = list(self.messages)
+        question = messages[-1]["content"]
+        found: list[websearch.Result] = []  # every result so far; the [n] numbers refer to this list
+        searches = 0
+        while True:
+            offered = [websearch.tool()] if searches < MAX_SEARCHES else None  # then it has to answer
+            done = self._stream(messages, offered)
+            if done is None:
+                return
+            text, calls = done
+            calls = [c for c in calls if c["function"]["name"] == websearch.TOOL_NAME]
+            if not calls or offered is None:
+                return
+            messages.append({"role": "assistant", "content": text, "tool_calls": calls})
+            for call in calls:
+                searches += 1
+                self.status.emit("search")
+                query = websearch.tool_query(call["function"]["arguments"]) or question[:200]
+                try:
+                    results = websearch.search(query, self.search["engine"], self.search["api_key"],
+                                               lang=self.search["lang"])
+                except websearch.SearchError as e:
+                    self.notice.emit(str(e))
+                    content = f"The web search failed: {e}"
+                else:
+                    numbered = []
+                    for r in results:
+                        if r not in found:
+                            found.append(r)
+                        numbered.append((found.index(r) + 1, r))
+                    self.sources.emit(list(found))
+                    content = websearch.tool_result(numbered)
+                messages.append({"role": "tool", "tool_call_id": call.get("id", ""), "content": content})
+            self.status.emit("answer")
 
     def _with_search(self) -> list[dict]:
         """The history with web results put in front of the last question; unchanged if search fails."""
@@ -146,8 +207,8 @@ class ChatPage(QWidget):
         self.transcript.anchorClicked.connect(self._anchor)
         self.search_btn = chip(self.tr("Search the web"), icon=icons.icon("globe", theme.INK))
         self.search_btn.setToolTip(self.tr(
-            "Searches the web for your message and gives the results to the model. "
-            "Your message is sent to the search engine you pick here."))
+            "Lets the model search the web with the engine you pick here: it decides when, or, if it cannot "
+            "call tools, every message is searched. What it searches for is sent to that engine."))
         self.search_btn.clicked.connect(self._pick_search)
         self._refresh_search()
         self.input = InputBox(placeholderText=self.tr("Message (Enter sends, Shift+Enter adds a line)"))

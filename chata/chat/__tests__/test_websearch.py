@@ -121,3 +121,19 @@ def test_langsearch_is_usable_only_with_a_key():
     assert not websearch.usable(websearch.LANGSEARCH, "   ")
     assert websearch.usable(websearch.LANGSEARCH, "key")
     assert not websearch.usable("brave", "key")
+
+
+def test_tool_definition_and_query_parsing():
+    definition = websearch.tool()
+    assert definition["function"]["name"] == websearch.TOOL_NAME
+    assert definition["function"]["parameters"]["required"] == ["query"]
+    assert websearch.tool_query('{"query": " weather in Lodz "}') == "weather in Lodz"
+    assert websearch.tool_query({"query": "x"}) == "x"
+    assert websearch.tool_query("not json") == ""
+    assert websearch.tool_query('{"q": 1}') == ""
+
+
+def test_tool_result_keeps_the_shared_numbers():
+    text = websearch.tool_result([(3, websearch.Result("T", "https://a.example", "snippet"))])
+    assert text.startswith("[3] T") and "https://a.example" in text
+    assert websearch.tool_result([]) == "No results."

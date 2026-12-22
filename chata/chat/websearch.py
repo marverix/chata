@@ -1,8 +1,10 @@
 """Web search for the chat: Wikipedia without a key, or the LangSearch API (free key, no card).
 
-The app searches itself and puts the results into the prompt, so it works with small models that
-are poor at calling tools. Pure logic (no Qt) so it can be tested with canned responses.
+Two ways to use it. A model whose chat template supports tools gets `tool()` and decides itself when to
+search. For any other model the app searches for every message and puts the results into the prompt
+(`context_prompt`). Pure logic (no Qt) so it can be tested with canned responses.
 """
+import json
 import re
 from dataclasses import dataclass
 from datetime import date
@@ -122,6 +124,48 @@ def context_prompt(question: str, query: str, results: list[Result], today: date
         "",
         f"Question: {question}",
     ]
+    return "\n".join(lines)
+
+
+TOOL_NAME = "web_search"
+
+
+def tool(today: date | None = None) -> dict:
+    """The OpenAI-style tool definition that lets a model ask for a web search itself."""
+    today = today or date.today()
+    return {"type": "function", "function": {
+        "name": TOOL_NAME,
+        "description": (
+            f"Search the web (today is {today.isoformat()}). Use it for recent events, news, prices, or facts you "
+            "are not sure about. Do not use it for small talk, or for things you already know well."),
+        "parameters": {"type": "object", "properties": {
+            "query": {"type": "string", "description": "A short search query, at most 8 words."}},
+            "required": ["query"]},
+    }}
+
+
+def tool_query(arguments: str | dict) -> str:
+    """The query out of a tool call's arguments (a JSON string or an object); empty if there is none."""
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments)
+        except ValueError:
+            return ""
+    query = arguments.get("query", "") if isinstance(arguments, dict) else ""
+    return query.strip()[:200] if isinstance(query, str) else ""
+
+
+def tool_result(numbered: list[tuple[int, Result]]) -> str:
+    """What the model reads after calling the tool. Numbers are shared by all searches of one answer."""
+    if not numbered:
+        return "No results."
+    lines = []
+    for n, r in numbered:
+        lines += [f"[{n}] {r.title}", f"    {r.url}"]
+        if r.snippet:
+            lines.append(f"    {r.snippet}")
+    lines += ["", "Answer using these results when they are relevant, and cite them as [1], [2]. "
+              "If they do not contain the answer, say so instead of guessing."]
     return "\n".join(lines)
 
 

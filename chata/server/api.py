@@ -95,6 +95,11 @@ def read_chat_template(model_dir: str) -> str:
     return template if isinstance(template, str) else ""  # a list means several named templates
 
 
+def template_supports_tools(template: str) -> bool:
+    """A chat template that renders `tools` was written for models trained to call them."""
+    return re.search(r"\btools\b", template) is not None
+
+
 def load_pipeline(model_dir: str, device: str):
     pipe = create_pipeline(model_dir, device)
     template = read_chat_template(model_dir)
@@ -188,6 +193,7 @@ def apply_default_sampling(cfg, thinking: bool) -> bool:
 
 def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
     pipe = load_pipeline(model_dir, device)
+    supports_tools = template_supports_tools(read_chat_template(model_dir))
     lock = threading.Lock()
     app = FastAPI()
 
@@ -238,7 +244,7 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
 
     @app.get("/health")
     def health():
-        return {"status": "ok", "model": model_id, "device": device}
+        return {"status": "ok", "model": model_id, "device": device, "tools": supports_tools}
 
     @app.get("/v1/models")
     def models():
