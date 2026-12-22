@@ -59,7 +59,7 @@ class ChatWorker(QThread):
         try:
             self.status.emit("search")
             query = self._query(question)
-            results = websearch.search(query, self.search["engine"], self.search["brave_key"], lang=self.search["lang"])
+            results = websearch.search(query, self.search["engine"], self.search["api_key"], lang=self.search["lang"])
         except websearch.SearchError as e:
             self.notice.emit(str(e))
             return self.messages
@@ -269,7 +269,7 @@ class ChatPage(QWidget):
         history = [{"role": m.role, "content": reasoning.split_stored(m.content)[1] if m.role == "assistant" else m.content}
                    for m in self.store.messages(self.session_id)]
         sid = self.session_id
-        search = ({"engine": self.settings.search_engine, "brave_key": self.settings.brave_api_key,
+        search = ({"engine": self.settings.search_engine, "api_key": self.settings.langsearch_api_key,
                    "lang": (self.settings.language or QLocale().name())[:2].lower() or "en"}
                   if self.search_toggle.isChecked() else None)
         self.worker = ChatWorker(self.manager.base_url, self.manager.model_id, history, search, self)

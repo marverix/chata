@@ -71,23 +71,22 @@ class SettingsPage(QWidget):
 
         self.engine = QComboBox()
         self.engine.addItem("Wikipedia", websearch.WIKIPEDIA)
-        self.engine.addItem("Brave Search", websearch.BRAVE)
+        self.engine.addItem("LangSearch", websearch.LANGSEARCH)
         self.engine.setCurrentIndex(max(self.engine.findData(settings.search_engine), 0))
         self.engine.currentIndexChanged.connect(self._engine_changed)
-        self.brave_key = QLineEdit(settings.brave_api_key)
-        self.brave_key.setEchoMode(QLineEdit.EchoMode.Password)
-        self.brave_key.setPlaceholderText("BSA…")
-        self.brave_key.setEnabled(settings.search_engine == websearch.BRAVE)
-        self.brave_key.editingFinished.connect(self._brave_key_changed)
+        self.langsearch_key = QLineEdit(settings.langsearch_api_key)
+        self.langsearch_key.setEchoMode(QLineEdit.EchoMode.Password)
+        self.langsearch_key.setEnabled(settings.search_engine == websearch.LANGSEARCH)
+        self.langsearch_key.editingFinished.connect(self._langsearch_key_changed)
         search_hint = QLabel(self.tr(
-            "Wikipedia needs no key but covers encyclopedic knowledge only, not news or prices. Brave Search "
-            "searches the whole web: create an API key at brave.com/search/api. The chat sends your message "
-            "to the chosen engine when \"Search the web\" is on."))
+            "Wikipedia needs no key but covers encyclopedic knowledge only, not news or prices. LangSearch "
+            "searches the whole web: create a free API key at langsearch.com (no card needed). The chat sends "
+            "your message to the chosen engine when \"Search the web\" is on."))
         search_hint.setWordWrap(True)
         search_box = QGroupBox(self.tr("Web search"))
         search_form = QFormLayout(search_box)
         search_form.addRow(self.tr("Search engine"), self.engine)
-        search_form.addRow(self.tr("Brave API key"), self.brave_key)
+        search_form.addRow(self.tr("LangSearch API key"), self.langsearch_key)
         search_form.addRow(search_hint)
 
         lay = QVBoxLayout(self)
@@ -105,10 +104,10 @@ class SettingsPage(QWidget):
     def _engine_changed(self) -> None:
         self.settings.search_engine = self.engine.currentData()
         self.settings.save()
-        self.brave_key.setEnabled(self.settings.search_engine == websearch.BRAVE)
+        self.langsearch_key.setEnabled(self.settings.search_engine == websearch.LANGSEARCH)
 
-    def _brave_key_changed(self) -> None:
-        self.settings.brave_api_key = self.brave_key.text().strip()
+    def _langsearch_key_changed(self) -> None:
+        self.settings.langsearch_api_key = self.langsearch_key.text().strip()
         self.settings.save()
 
     def save(self) -> None:

@@ -54,7 +54,7 @@ Modules:
 | `hf.py` | Hugging Face search (OpenVINO org by default), name parsing, filters/sorts |
 | `downloader.py` | Cache layout, manifest, size/hash verification, repair, delete |
 | `toolcalls.py` | Parse model-written tool calls into OpenAI `tool_calls` |
-| `websearch.py` | Chat web search: Wikipedia (no key) or Brave API; builds the prompt with results |
+| `websearch.py` | Chat web search: Wikipedia (no key) or LangSearch API; builds the prompt with results |
 | `launch.py` | How child processes start (`python -m ...` from source, `--chata-module` when frozen) |
 | `reasoning.py` | Split `<think>` reasoning from answers (shared by server and chat) |
 | `sessions.py` | SQLite chat sessions |
@@ -124,8 +124,9 @@ Modules:
 - This is the only place where the GUI sends user text outside the machine, to the engine chosen in
   Settings, and only while the "Search the web" toggle is on. Keep it that way and keep it visible.
 - Wikipedia is the default (no key, official API, article introductions) but covers encyclopedic
-  knowledge only; Brave Search (API key) covers the web. DuckDuckGo was removed: its HTML endpoint answers
-  automated traffic with a challenge page. Wikimedia blocks generic User-Agents (403/429) and wants a real project URL or contact in it:
+  knowledge only; LangSearch (free API key, no card, 5 requests/s) covers the web. Brave was removed because its
+  free plan asks for a credit card, DuckDuckGo because its HTML endpoint answers automated traffic with a
+  challenge page. LangSearch's daily token allowance resets at 00:00 UTC; a 429 carries the API's own message. Wikimedia blocks generic User-Agents (403/429) and wants a real project URL or contact in it:
   `websearch.PROJECT_CONTACT` holds the repository URL; keep it pointing at the real project.
 - A failed search never blocks the reply: the chat answers without results and shows a notice.
 
@@ -161,7 +162,7 @@ Modules:
 - Anything that builds `Settings`, `SessionStore` or `paths.*` in a script or test must point
   `XDG_CONFIG_HOME` / `XDG_DATA_HOME` / `XDG_CACHE_HOME` at a temp dir first; otherwise it writes to the
   real per-user files (a settings save once could have overwritten a real token).
-- Secrets: the HF and Brave tokens is stored in plain JSON with mode 0600. Never log it or pass it on a
+- Secrets: the HF and LangSearch keys are stored in plain JSON with mode 0600. Never log them or pass them on a
   command line; the download child receives it through the `HF_TOKEN` environment variable.
 - Platforms: Windows and Linux. macOS is not supported yet (Intel-only app). Keep paths via
   `platformdirs` (`paths.py`), never hard-code `~/.cache`.

@@ -1,4 +1,4 @@
-"""Web search for the chat: Wikipedia without a key, or the Brave Search API with one.
+"""Web search for the chat: Wikipedia without a key, or the LangSearch API (free key, no card).
 
 The app searches itself and puts the results into the prompt, so it works with small models that
 are poor at calling tools. Pure logic (no Qt) so it can be tested with canned responses.
@@ -11,12 +11,13 @@ from urllib.parse import quote
 import httpx
 
 WIKIPEDIA = "wikipedia"
-BRAVE = "brave"
-ENGINES = (WIKIPEDIA, BRAVE)
+LANGSEARCH = "langsearch"
+ENGINES = (WIKIPEDIA, LANGSEARCH)
 
 _WIKI_API = "https://{lang}.wikipedia.org/w/api.php"
 _WIKI_PAGE = "https://{lang}.wikipedia.org/wiki/{title}"
-_BRAVE_URL = "https://api.search.brave.com/res/v1/web/search"
+_LANGSEARCH_URL = "https://api.langsearch.com/v1/web-search"
+_SNIPPET_CHARS = 700  # a long prompt is slow to prefill on a small GPU
 # Wikimedia blocks generic agents (403/429). Its policy asks for the app name plus a way to reach the
 # maintainers, so the agent carries the project URL.
 PROJECT_CONTACT = "https://github.com/marverix/chata"
@@ -51,31 +52,48 @@ def _wikipedia(query: str, lang: str, client: httpx.Client) -> list[Result]:
             for p in pages if p.get("title")]
 
 
-def _brave(query: str, key: str, client: httpx.Client) -> list[Result]:
+def _error_message(r: httpx.Response) -> str:
+    """The API's own explanation (`message` or `msg`), if the body has one."""
+    try:
+        body = r.json()
+    except ValueError:
+        return ""
+    return str(body.get("message") or body.get("msg") or "") if isinstance(body, dict) else ""
+
+
+def _langsearch(query: str, key: str, client: httpx.Client) -> list[Result]:
     if not key:
-        raise SearchError("Brave Search needs an API key. Add it in Settings.")
-    r = client.get(_BRAVE_URL, params={"q": query, "count": 8},
-                   headers={"X-Subscription-Token": key, "Accept": "application/json"})
+        raise SearchError("LangSearch needs an API key. Add it in Settings.")
+    r = client.post(_LANGSEARCH_URL, json={"query": query, "count": 8, "freshness": "noLimit"},
+                    headers={"Authorization": f"Bearer {key}"})
     if r.status_code in (401, 403):
-        raise SearchError("Brave Search rejected the API key.")
+        raise SearchError("LangSearch rejected the API key.")
     if r.status_code == 429:
-        raise SearchError("Brave Search rate limit reached.")
+        # Either the short-term rate limit or the daily allowance (resets at 00:00 UTC); the API says which.
+        raise SearchError(f"LangSearch limit reached. {_error_message(r)}".strip())
     r.raise_for_status()
-    found = (r.json().get("web") or {}).get("results") or []
-    return [Result(_text(i.get("title", "")), i.get("url", ""), _text(i.get("description", "")))
-            for i in found if i.get("url")]
+    body = r.json()
+    found = (((body.get("data") or {}).get("webPages") or {}).get("value")) or []
+    results = []
+    for i in found:
+        if not i.get("url"):
+            continue
+        text = i.get("snippet") or i.get("text") or " ".join(i.get("highlights") or [])
+        results.append(Result(" ".join((i.get("name") or i["url"]).split()), i["url"],
+                              " ".join(text.split())[:_SNIPPET_CHARS]))
+    return results
 
 
 def _text(markup: str) -> str:
     return " ".join(re.sub(r"<[^>]+>", "", markup).replace("&amp;", "&").replace("&quot;", '"').split())
 
 
-def search(query: str, engine: str = WIKIPEDIA, brave_key: str = "", limit: int = 5,
+def search(query: str, engine: str = WIKIPEDIA, api_key: str = "", limit: int = 5,
            client: httpx.Client | None = None, lang: str = "en") -> list[Result]:
     own = client is None
     client = client or httpx.Client(timeout=15, follow_redirects=True)
     try:
-        found = _brave(query, brave_key, client) if engine == BRAVE else _wikipedia(query, lang, client)
+        found = _langsearch(query, api_key, client) if engine == LANGSEARCH else _wikipedia(query, lang, client)
     except httpx.HTTPError as e:
         raise SearchError(f"The search request failed: {e}") from e
     finally:

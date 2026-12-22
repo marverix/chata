@@ -29,8 +29,8 @@ On Linux the Qt interface needs `libxcb-cursor0` (`sudo apt install libxcb-curso
 
 ## Web search in the chat
 Tick "Search the web" next to the message box. Chata searches for your message, gives the results to the
-model and lists the sources under the answer. Wikipedia works without a key (encyclopedic knowledge only); Brave Search (API key)
-can be chosen in Settings. Your message is sent to the selected search engine while the toggle is on.
+model and lists the sources under the answer. Wikipedia works without a key (encyclopedic knowledge only); LangSearch (free API key,
+no card) can be chosen in Settings for the whole web. Your message is sent to the selected search engine while the toggle is on.
 
 ## Translations
 Qt Linguist (`.ts` sources, compiled `.qm` are committed). To update or add a language:

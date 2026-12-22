@@ -4,69 +4,69 @@
 <context>
     <name>App</name>
     <message>
-        <location filename="../app.py" line="17"/>
+        <location filename="../app.py" line="18"/>
         <source>Chata currently supports Windows and Linux only.</source>
         <translation>Chata obsługuje obecnie tylko Windows i Linuksa.</translation>
     </message>
     <message>
-        <location filename="../app.py" line="19"/>
+        <location filename="../app.py" line="20"/>
         <source>Chata runs models with Intel OpenVINO and needs an Intel processor.
 Detected: %1</source>
         <translation>Chata uruchamia modele przez Intel OpenVINO i wymaga procesora Intel.
 Wykryto: %1</translation>
     </message>
     <message>
-        <location filename="../app.py" line="22"/>
+        <location filename="../app.py" line="23"/>
         <source>This computer is too weak to run even a small language model.</source>
         <translation>Ten komputer jest za słaby, by uruchomić nawet mały model językowy.</translation>
     </message>
     <message>
-        <location filename="../app.py" line="33"/>
+        <location filename="../app.py" line="34"/>
         <source>Checking your hardware…</source>
         <translation>Sprawdzam sprzęt…</translation>
     </message>
     <message>
-        <location filename="../app.py" line="79"/>
+        <location filename="../app.py" line="80"/>
         <source>Open Chata</source>
         <translation>Otwórz Chatę</translation>
     </message>
     <message>
-        <location filename="../app.py" line="80"/>
+        <location filename="../app.py" line="81"/>
         <source>Open chat</source>
         <translation>Otwórz czat</translation>
     </message>
     <message>
-        <location filename="../app.py" line="82"/>
+        <location filename="../app.py" line="83"/>
         <source>Quit</source>
         <translation>Zakończ</translation>
     </message>
     <message>
-        <location filename="../app.py" line="86"/>
+        <location filename="../app.py" line="87"/>
         <source>Server: running</source>
         <translation>Serwer: działa</translation>
     </message>
     <message>
-        <location filename="../app.py" line="87"/>
+        <location filename="../app.py" line="88"/>
         <source>Server: starting…</source>
         <translation>Serwer: startuje…</translation>
     </message>
     <message>
-        <location filename="../app.py" line="88"/>
+        <location filename="../app.py" line="89"/>
         <source>Server: failed</source>
         <translation>Serwer: błąd</translation>
     </message>
     <message>
-        <location filename="../app.py" line="89"/>
+        <location filename="../app.py" line="90"/>
         <source>Server: stopped</source>
         <translation>Serwer: zatrzymany</translation>
     </message>
     <message>
-        <location filename="../app.py" line="93"/>
+        <location filename="../app.py" line="94"/>
         <source>Stop server</source>
         <translation>Zatrzymaj serwer</translation>
     </message>
     <message>
-        <location filename="../app.py" line="93"/>
+        <location filename="../app.py" line="94"/>
         <source>Start server</source>
         <translation>Uruchom serwer</translation>
     </message>
@@ -75,7 +75,7 @@ Wykryto: %1</translation>
     <name>ChatPage</name>
     <message>
         <location filename="../ui/chat_page.py" line="119"/>
-        <location filename="../ui/chat_page.py" line="251"/>
+        <location filename="../ui/chat_page.py" line="252"/>
         <source>The server is not running.</source>
         <translation>Serwer nie działa.</translation>
     </message>
@@ -136,32 +136,32 @@ Wykryto: %1</translation>
         <translation>Myślenie</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="250"/>
+        <location filename="../ui/chat_page.py" line="251"/>
         <source>The server is starting…</source>
         <translation>Serwer startuje…</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="293"/>
+        <location filename="../ui/chat_page.py" line="294"/>
         <source>Searching the web…</source>
         <translation>Szukam w internecie…</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="293"/>
+        <location filename="../ui/chat_page.py" line="294"/>
         <source>Answering…</source>
         <translation>Odpowiadam…</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="297"/>
+        <location filename="../ui/chat_page.py" line="298"/>
         <source>Web search did not run, answering without it: %1</source>
         <translation>Wyszukiwanie nie zadziałało, odpowiadam bez niego: %1</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="303"/>
+        <location filename="../ui/chat_page.py" line="304"/>
         <source>The reply hit the length limit and was cut off. Type &quot;continue&quot; to get the rest.</source>
         <translation>Odpowiedź osiągnęła limit długości i została ucięta. Napisz „kontynuuj”, aby dostać resztę.</translation>
     </message>
     <message>
-        <location filename="../ui/chat_page.py" line="320"/>
+        <location filename="../ui/chat_page.py" line="321"/>
         <source>Sources</source>
         <translation>Źródła</translation>
     </message>
@@ -602,42 +602,42 @@ Wykryto: %1</translation>
         <translation>Token dostępu</translation>
     </message>
     <message>
-        <location filename="../ui/settings_page.py" line="83"/>
-        <source>Wikipedia needs no key but covers encyclopedic knowledge only, not news or prices. Brave Search searches the whole web: create an API key at brave.com/search/api. The chat sends your message to the chosen engine when &quot;Search the web&quot; is on.</source>
-        <translation>Wikipedia nie wymaga klucza, ale obejmuje tylko wiedzę encyklopedyczną, bez wiadomości i cen. Brave Search przeszukuje cały internet: klucz API utworzysz na brave.com/search/api. Czat wysyła Twoją wiadomość do wybranej wyszukiwarki, gdy włączone jest „Szukaj w internecie”.</translation>
+        <location filename="../ui/settings_page.py" line="82"/>
+        <source>Wikipedia needs no key but covers encyclopedic knowledge only, not news or prices. LangSearch searches the whole web: create a free API key at langsearch.com (no card needed). The chat sends your message to the chosen engine when &quot;Search the web&quot; is on.</source>
+        <translation>Wikipedia nie wymaga klucza, ale obejmuje tylko wiedzę encyklopedyczną, bez wiadomości i cen. LangSearch przeszukuje cały internet: darmowy klucz API utworzysz na langsearch.com (bez karty). Czat wysyła Twoją wiadomość do wybranej wyszukiwarki, gdy włączone jest „Szukaj w internecie”.</translation>
     </message>
     <message>
-        <location filename="../ui/settings_page.py" line="87"/>
+        <location filename="../ui/settings_page.py" line="89"/>
+        <source>LangSearch API key</source>
+        <translation>Klucz API LangSearch</translation>
+    </message>
+    <message>
+        <location filename="../ui/settings_page.py" line="86"/>
         <source>Web search</source>
         <translation>Wyszukiwanie w internecie</translation>
     </message>
     <message>
-        <location filename="../ui/settings_page.py" line="89"/>
+        <location filename="../ui/settings_page.py" line="88"/>
         <source>Search engine</source>
         <translation>Wyszukiwarka</translation>
     </message>
     <message>
-        <location filename="../ui/settings_page.py" line="90"/>
-        <source>Brave API key</source>
-        <translation>Klucz API Brave</translation>
-    </message>
-    <message>
-        <location filename="../ui/settings_page.py" line="118"/>
+        <location filename="../ui/settings_page.py" line="117"/>
         <source>Token removed.</source>
         <translation>Token usunięty.</translation>
     </message>
     <message>
-        <location filename="../ui/settings_page.py" line="121"/>
+        <location filename="../ui/settings_page.py" line="120"/>
         <source>Checking token…</source>
         <translation>Sprawdzam token…</translation>
     </message>
     <message>
-        <location filename="../ui/settings_page.py" line="130"/>
+        <location filename="../ui/settings_page.py" line="129"/>
         <source>Saved. Signed in as %1.</source>
         <translation>Zapisano. Zalogowano jako %1.</translation>
     </message>
     <message>
-        <location filename="../ui/settings_page.py" line="134"/>
+        <location filename="../ui/settings_page.py" line="133"/>
         <source>The token was not saved: %1</source>
         <translation>Token nie został zapisany: %1</translation>
     </message>

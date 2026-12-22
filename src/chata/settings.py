@@ -15,7 +15,7 @@ class Settings:
     hf_token: str = ""  # Hugging Face access token, optional
     web_search: bool = False  # chat toggle, remembered between runs
     search_engine: str = "wikipedia"  # see chata.websearch.ENGINES
-    brave_api_key: str = ""
+    langsearch_api_key: str = ""
 
     @staticmethod
     def _file():

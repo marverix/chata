@@ -34,3 +34,12 @@ def test_a_removed_search_engine_falls_back_to_the_default(config):
     (config / "settings.json").write_text(json.dumps({"search_engine": "duckduckgo", "port": 9000}))
     s = Settings.load()
     assert (s.search_engine, s.port) == ("wikipedia", 9000)
+
+
+def test_old_brave_settings_are_dropped(config):
+    (config / "settings.json").write_text(json.dumps(
+        {"search_engine": "brave", "brave_api_key": "old", "web_search": True}))
+    s = Settings.load()
+    assert (s.search_engine, s.web_search) == ("wikipedia", True)
+    s.save()
+    assert "brave" not in (config / "settings.json").read_text()

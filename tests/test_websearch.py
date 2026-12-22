@@ -1,3 +1,4 @@
+import json
 from datetime import date
 
 import httpx
@@ -42,28 +43,48 @@ def test_wikipedia_rate_limit_is_a_readable_error():
         websearch.search("x", client=client(lambda r: httpx.Response(429)))
 
 
-def test_brave_results_and_headers():
+def test_langsearch_request_and_results():
     seen = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
-        seen["key"] = request.headers["x-subscription-token"]
-        seen["q"] = request.url.params["q"]
-        body = {"web": {"results": [
-            {"title": "A <strong>b</strong>", "url": "https://a.example", "description": "d &amp; e"},
-            {"title": "no url"},
-        ]}}
+        seen["auth"] = request.headers["authorization"]
+        seen["method"] = request.method
+        seen["body"] = json.loads(request.content)
+        body = {"code": 200, "data": {"webPages": {"value": [
+            {"name": "A  b", "url": "https://a.example", "snippet": "d\n e"},
+            {"name": "T", "url": "https://t.example", "snippet": None, "text": "full text"},
+            {"name": "H", "url": "https://h.example", "highlights": ["x", "y"]},
+            {"name": "no url"},
+        ]}}}
         return httpx.Response(200, json=body)
 
-    found = websearch.search("llm", websearch.BRAVE, "secret", client=client(handler))
-    assert found == [Result("A b", "https://a.example", "d & e")]
-    assert seen == {"key": "secret", "q": "llm"}
+    found = websearch.search("llm", websearch.LANGSEARCH, "secret", client=client(handler))
+    assert found == [Result("A b", "https://a.example", "d e"), Result("T", "https://t.example", "full text"),
+                     Result("H", "https://h.example", "x y")]
+    assert seen["auth"] == "Bearer secret" and seen["method"] == "POST"
+    assert seen["body"]["query"] == "llm" and seen["body"]["count"] == 8
 
 
-def test_brave_without_key_or_with_bad_key():
+def test_langsearch_empty_and_long_results():
+    empty = client(lambda r: httpx.Response(200, json={"data": {"webPages": {"value": []}}}))
+    assert websearch.search("x", websearch.LANGSEARCH, "k", client=empty) == []
+    odd = client(lambda r: httpx.Response(200, json={"code": 200, "data": None}))
+    assert websearch.search("x", websearch.LANGSEARCH, "k", client=odd) == []
+    long = client(lambda r: httpx.Response(200, json={"data": {"webPages": {"value": [
+        {"name": "n", "url": "https://l.example", "snippet": "w " * 2000}]}}}))
+    assert len(websearch.search("x", websearch.LANGSEARCH, "k", client=long)[0].snippet) <= 700
+
+
+def test_langsearch_errors_are_readable():
     with pytest.raises(websearch.SearchError, match="API key"):
-        websearch.search("x", websearch.BRAVE, "", client=client(lambda r: httpx.Response(200)))
+        websearch.search("x", websearch.LANGSEARCH, "", client=client(lambda r: httpx.Response(200)))
     with pytest.raises(websearch.SearchError, match="rejected"):
-        websearch.search("x", websearch.BRAVE, "bad", client=client(lambda r: httpx.Response(401)))
+        websearch.search("x", websearch.LANGSEARCH, "bad", client=client(lambda r: httpx.Response(401)))
+    limited = client(lambda r: httpx.Response(429, json={"message": "Daily allowance used up."}))
+    with pytest.raises(websearch.SearchError, match="limit reached. Daily allowance used up."):
+        websearch.search("x", websearch.LANGSEARCH, "k", client=limited)
+    with pytest.raises(websearch.SearchError, match="limit reached"):
+        websearch.search("x", websearch.LANGSEARCH, "k", client=client(lambda r: httpx.Response(429, text="no json")))
 
 
 def test_network_failure_becomes_search_error():
