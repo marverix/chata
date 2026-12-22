@@ -36,3 +36,15 @@ def test_parse_name():
     assert hf.parse_name("OpenVINO/Qwen2.5-1.5B-Instruct-int4-ov") == (1.5, "int4")
     assert hf.parse_name("OpenVINO/Qwen3-Coder-30B-A3B-Instruct-int4-ov") == (30.0, "int4")
     assert hf.parse_name("x/some-model") == (None, None)
+
+
+def test_effective_parameter_names_are_read_and_their_size_is_scaled_up():
+    # Gemma 4 "E4B" = 4B effective parameters; it used to come out as unknown size and was hidden.
+    assert hf.parse_name("OpenVINO/gemma-4-E4B-it-int8-ov") == (4.0, "int8")
+    assert hf.parse_name("OpenVINO/gemma-4-E2B-it-int4-ov") == (2.0, "int4")
+    e4b = hf.ModelHit("OpenVINO/gemma-4-E4B-it-int8-ov", 0, 0, 4.0, "int8")
+    plain = hf.ModelHit("OpenVINO/Qwen3-4B-int8-ov", 0, 0, 4.0, "int8")
+    assert e4b.est_size_gb > 2 * plain.est_size_gb
+    assert e4b.est_size_gb >= 8.35  # not below the real download
+    # an "A3B" active-parameter suffix is still not mistaken for a size
+    assert hf.parse_name("OpenVINO/Qwen3-Coder-30B-A3B-Instruct-int4-ov")[0] == 30.0

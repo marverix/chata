@@ -5,7 +5,11 @@ from dataclasses import dataclass
 from huggingface_hub import HfApi
 
 BYTES_PER_PARAM = {"int4": 0.56, "int8": 1.05, "fp16": 2.0, "bf16": 2.0}
-_PARAMS_RE = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s?([BbMm])(?![a-zA-Z])")
+_PARAMS_RE = re.compile(r"(?<![\w.])[Ee]?(\d+(?:\.\d+)?)\s?([BbMm])(?![a-zA-Z])")
+# "E4B" (Gemma 3n/4) means 4B *effective* parameters: the weights on disk are about twice as many, because of
+# per-layer embeddings. Measured: E4B int8 is 8.35 GB (4 x 1.05 would say 4.2), int4 6.64 GB (2.2).
+_EFFECTIVE_RE = re.compile(r"(?<![\w.])[Ee]\d+(?:\.\d+)?[Bb](?![a-zA-Z])")
+EFFECTIVE_SIZE_FACTOR = 2.5  # rough, and on the high side: better to warn than to promise a fit
 _QUANT_RE = re.compile(r"(int4|int8|fp16|bf16)", re.IGNORECASE)
 
 
@@ -21,7 +25,8 @@ class ModelHit:
     def est_size_gb(self) -> float | None:
         if self.params_b is None:
             return None
-        return self.params_b * BYTES_PER_PARAM.get(self.quant or "int4", 0.56)
+        size = self.params_b * BYTES_PER_PARAM.get(self.quant or "int4", 0.56)
+        return size * EFFECTIVE_SIZE_FACTOR if _EFFECTIVE_RE.search(self.repo_id.split("/")[-1]) else size
 
 
 def parse_name(repo_id: str) -> tuple[float | None, str | None]:
