@@ -36,17 +36,17 @@ no card) can be chosen in Settings for the whole web. Your message is sent to th
 ## Translations
 Qt Linguist (`.ts` sources, compiled `.qm` are committed). To update or add a language:
 ```bash
-uv run pyside6-lupdate src/chata/*.py src/chata/ui/*.py -ts src/chata/i18n/chata_<locale>.ts
-uv run pyside6-linguist src/chata/i18n/chata_<locale>.ts      # translate
-uv run pyside6-lrelease src/chata/i18n/chata_<locale>.ts -qm src/chata/i18n/chata_<locale>.qm
+uv run pyside6-lupdate $(find chata -name '*.py') -no-obsolete -ts chata/i18n/chata_<locale>.ts
+uv run pyside6-linguist chata/i18n/chata_<locale>.ts      # translate
+uv run pyside6-lrelease chata/i18n/chata_<locale>.ts -qm chata/i18n/chata_<locale>.qm
 ```
 Source language is English (US); `chata_pl` is Polish.
 
 ## Layout
-- `hardware.py`, `estimate.py`: detection and capacity estimates (pure logic, tested)
-- `hf.py`, `downloader.py`: model search, download, integrity checks
-- `server.py`: the OpenAI-compatible server, run as a subprocess by `server_manager.py`
-- `ui/`: dashboard, models, chat pages and the main window; `app.py` builds the tray
+- `system/`: `hardware.py`, `estimate.py`: detection and capacity estimates (pure logic, tested)
+- `models/`: `hf.py`, `downloader.py`: model search, download, integrity checks
+- `server/`: the OpenAI-compatible server, run as a subprocess by `ui/server_manager.py`
+- `ui/`: pages (`ui/pages/`), look and widgets (`ui/kit/`), the main window; `app.py` builds the tray
 
 ## Tests
 ```bash

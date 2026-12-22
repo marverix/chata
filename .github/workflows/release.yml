@@ -88,7 +88,7 @@ jobs:
         run: uv sync --locked --group build
 
       - name: Stamp the version
-        run: printf '__version__ = "%s"\n' "${VERSION}" > src/chata/_version.py
+        run: printf '__version__ = "%s"\n' "${VERSION}" > chata/_version.py
 
       - name: Build with PyInstaller
         run: uv run --group build pyinstaller --noconfirm --distpath dist --workpath build packaging/chata.spec
@@ -100,13 +100,13 @@ jobs:
           exe="dist/chata/chata"
           if [ "$RUNNER_OS" = "Windows" ]; then exe="$exe.exe"; fi
           "$exe" --version
-          for module in chata.server chata.fetch; do
+          for module in chata.server chata.models.fetch; do
             "$exe" --chata-module "$module" --help > help.txt 2>&1 || { cat help.txt; exit 1; }
             grep -q "usage" help.txt || { cat help.txt; exit 1; }
           done
           "$exe" --chata-module chata.ui.markdown
           # Hardware detection once forked the app endlessly in a frozen build; it must finish on its own.
-          timeout 120 "$exe" --chata-module chata.hardware > hw.txt 2>&1 || { cat hw.txt; exit 1; }
+          timeout 120 "$exe" --chata-module chata.system.hardware > hw.txt 2>&1 || { cat hw.txt; exit 1; }
           grep -q "HardwareInfo" hw.txt || { cat hw.txt; exit 1; }
 
       - name: Archive (Linux)

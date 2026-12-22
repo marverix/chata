@@ -29,3 +29,10 @@ build = [
 dev = [
     "pytest>=9.2.0",
 ]
+
+[tool.uv.build-backend]
+module-root = ""
+wheel-exclude = ["**/__tests__/**"]
+
+[tool.pytest.ini_options]
+testpaths = ["chata"]

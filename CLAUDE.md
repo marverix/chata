@@ -8,7 +8,7 @@ plus a minimal chat window. See `README.md` for the user-facing overview.
 
 - **Code, comments, docstrings, commit messages, PR descriptions, docs: English.**
 - **UI strings in source: English (US).** Translations live in the Qt Linguist files
-  (`src/chata/i18n/chata_<locale>.ts`); Polish (`pl`) is the only translation so far.
+  (`chata/i18n/chata_<locale>.ts`); Polish (`pl`) is the only translation so far.
 - **Talk to each person in the language they use.** The maintainer writes Polish; others may write
   English. Don't switch the code or docs language to match the conversation.
 - Don't use pronouns for people unless stated; default to they/them.
@@ -25,8 +25,8 @@ uv run python -m chata.server --model-dir DIR --model-id ID --device GPU --port 
 Translations (`.qm` files are committed, rebuild them after changing `.ts`):
 
 ```bash
-uv run pyside6-lupdate src/chata/*.py src/chata/ui/*.py -ts src/chata/i18n/chata_<locale>.ts
-uv run pyside6-lrelease src/chata/i18n/chata_<locale>.ts -qm src/chata/i18n/chata_<locale>.qm
+uv run pyside6-lupdate $(find chata -name '*.py') -no-obsolete -ts chata/i18n/chata_<locale>.ts
+uv run pyside6-lrelease chata/i18n/chata_<locale>.ts -qm chata/i18n/chata_<locale>.qm
 ```
 
 Every user-visible string must go through `self.tr(...)` / `QApplication.translate`, and a new
@@ -39,33 +39,39 @@ Three kinds of processes; keep their boundaries.
 
 1. **GUI process** (`app.py`, `ui/`): PySide6. `Launcher` detects hardware in a worker thread, then
    builds the main window and the tray icon. Closing the window hides to the tray.
-2. **Server process** (`server.py`): FastAPI + OpenVINO GenAI, started and watched by
-   `server_manager.py` (`QProcess`, health polling). The GUI never loads a model itself.
-3. **Download process** (`fetch.py`, driven by `downloader.fetch`): a killable child that runs
+2. **Server process** (`server/`): FastAPI + OpenVINO GenAI, started and watched by
+   `ui/server_manager.py` (`QProcess`, health polling). The GUI never loads a model itself.
+3. **Download process** (`models/fetch.py`, driven by `models.downloader.fetch`): a killable child that runs
    `snapshot_download`; it reports JSON lines on stdout. It is a subprocess because hf-xet threads
    cannot be interrupted from Python, which made in-process cancel impossible.
 
-Modules:
+Package layout (`chata/`). Each package has one job; put new code where its job is, and keep the
+Qt-free packages (`core`, `system`, `models`, `llm`, `chat`, `server`) free of Qt imports. `ui/` is the only
+place that imports Qt. Tests live next to the code they test, in a `__tests__/` folder of each package (with an `__init__.py`).
 
-| Module | Role |
+| Package / module | Role |
 |---|---|
-| `hardware.py` | Detect CPU vendor, RAM, OpenVINO devices, memory bandwidth. Intel-only gate (`is_intel`, `is_supported_os`) |
-| `estimate.py` | Capacity model: what fits, expected tokens/s, `comfortable_max_params` |
-| `hf.py` | Hugging Face search (OpenVINO org by default), name parsing, filters/sorts |
-| `layout.py` | Text model (`openvino_model.xml`, `LLMPipeline`) vs vision-language model (`openvino_language_model.xml`, `VLMPipeline`) |
-| `downloader.py` | Cache layout, manifest, size/hash verification, repair, delete |
-| `toolcalls.py` | Parse model-written tool calls into OpenAI `tool_calls` |
-| `websearch.py` | Chat web search: Wikipedia (no key) or LangSearch API; builds the prompt with results |
-| `launch.py` | How child processes start (`python -m ...` from source, `--chata-module` when frozen) |
-| `loops.py` | Detect a model stuck repeating itself (`LoopGuard`), used by the server to stop it |
-| `reasoning.py` | Split `<think>` reasoning from answers (shared by server and chat) |
-| `sessions.py` | SQLite chat sessions |
-| `settings.py` | JSON settings (HF token, language, port, search engine and key...) |
-| `language.py` | Discover and install Qt translators |
-| `ui/theme.py` | The "Paper" look: colors, bundled Nunito font, the big QSS, `set_primary(button, bool)` |
-| `ui/icons.py` | Own line icons, the logo mark with its status lamp (`StatusMark`), tray/window icon (`app_icon(state)`) |
-| `ui/widgets.py` | `Card` (panel with key/value rows), `chip`, status dot helpers shared by the pages |
-| `ui/nav.py` | `NavStack`: icon rail on the left, page title, stacked pages, footer status line |
+| `app.py` | GUI entry: `Launcher` (hardware detection, then window and tray) |
+| `core/paths.py` | Per-user dirs via `platformdirs` |
+| `core/settings.py` | JSON settings (HF token, language, port, search engine and key...) |
+| `core/launch.py` | How child processes start (`python -m ...` from source, `--chata-module` when frozen) |
+| `system/hardware.py` | Detect CPU vendor, RAM, OpenVINO devices, memory bandwidth. Intel-only gate (`is_intel`, `is_supported_os`) |
+| `system/estimate.py` | Capacity model: what fits, expected tokens/s, `comfortable_max_params` |
+| `models/hf.py` | Hugging Face search (OpenVINO org by default), name parsing, filters/sorts |
+| `models/downloader.py` | Cache layout, manifest, size/hash verification, repair, delete |
+| `models/fetch.py` | The killable download child process (`python -m chata.models.fetch`) |
+| `models/layout.py` | Text model (`openvino_model.xml`, `LLMPipeline`) vs vision-language model (`openvino_language_model.xml`, `VLMPipeline`) |
+| `llm/toolcalls.py` | Parse model-written tool calls into OpenAI `tool_calls` |
+| `llm/reasoning.py` | Split `<think>` reasoning from answers (shared by server and chat) |
+| `llm/loops.py` | Detect a model stuck repeating itself (`LoopGuard`), used by the server to stop it |
+| `server/api.py` | FastAPI + OpenVINO GenAI server; `python -m chata.server` runs it (`server/__main__.py`) |
+| `chat/websearch.py` | Chat web search: Wikipedia (no key) or LangSearch API; builds the prompt with results |
+| `chat/sessions.py` | SQLite chat sessions |
+| `ui/server_manager.py` | GUI side of the server: `QProcess`, health polling, state signals |
+| `ui/language.py` | Discover and install Qt translators |
+| `ui/main_window.py`, `ui/markdown.py`, `ui/workers.py` | Main window, Markdown rendering of the transcript, `Worker` thread |
+| `ui/pages/` | One module per tab: `dashboard`, `models`, `chat`, `settings` |
+| `ui/kit/` | Look and shared widgets: `theme` (colors, font, QSS), `icons` (line icons, status mark), `nav` (`NavStack`), `widgets` (`Card`, `chip`) |
 
 ## Rules that came from real bugs
 
@@ -113,7 +119,7 @@ Modules:
   `launch.command`. In a frozen build `sys.executable` is Chata itself, so such a child opens a new
   window and repeats the work: `py-cpuinfo` did exactly this in hardware detection and the app forked
   endlessly ("Checking hardware..." windows, `killall` useless). That is why `hardware.cpu_identity`
-  reads `/proc/cpuinfo` / the registry itself. The workflow smoke test runs `chata.hardware` frozen.
+  reads `/proc/cpuinfo` / the registry itself. The workflow smoke test runs `chata.system.hardware` frozen.
 - **Don't use `pkill -f chata.server`** in a shell that itself has "chata" in its command line.
   Kill by PID. SIGTERM does not stop a server mid-generation (uvicorn waits); use SIGKILL.
 
@@ -174,12 +180,12 @@ Modules:
 - `ci.yml` builds and tests pull requests and is also called by `release.yml`. A push to `master` runs
   test → next version → `gh release create` → matrix build (Linux, Windows) → archives uploaded to that
   release. Nothing is committed back, so there is no loop; the version is stamped into
-  `src/chata/_version.py` on the runner only.
+  `chata/_version.py` on the runner only.
 - The binary is a PyInstaller **one-folder** build (`packaging/chata.spec`), not one file: the app starts
   its server and downloader as children of itself and one-file would unpack ~400 MB again for each.
-- Children of a frozen app are started as `chata --chata-module chata.server ...` (`launch.py`). Any new
+- Children of a frozen app are started as `chata --chata-module chata.server ...` (`core/launch.py`). Any new
   child process must go through `launch.command`, and any module started that way must be listed in
-  `hiddenimports` in the spec, because nothing imports it statically.
+  `hiddenimports` (a package such as `chata.server` needs its `__main__` and the modules it imports by name) in the spec, because nothing imports it statically.
 - The smoke test in the workflow runs those entry points and a Qt import from the built binary. Keep it
   when changing the spec; a build that merely exists can still fail at start.
 - The Windows build is windowed (no console); `launch._restore_std_streams` gives children their stdout
@@ -200,7 +206,7 @@ Modules:
 - Secrets: the HF and LangSearch keys are stored in plain JSON with mode 0600. Never log them or pass them on a
   command line; the download child receives it through the `HF_TOKEN` environment variable.
 - Platforms: Windows and Linux. macOS is not supported yet (Intel-only app). Keep paths via
-  `platformdirs` (`paths.py`), never hard-code `~/.cache`.
+  `platformdirs` (`core/paths.py`), never hard-code `~/.cache`.
 
 ## Testing in sandboxes and CI
 
