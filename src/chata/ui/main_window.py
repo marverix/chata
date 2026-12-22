@@ -35,6 +35,7 @@ class MainWindow(QMainWindow):
 
         self.tabs.logo_clicked.connect(lambda: self.tabs.setCurrentWidget(self.dashboard))
         self.dashboard.need_model.connect(lambda: self.tabs.setCurrentWidget(self.models))
+        self.dashboard.open_chat.connect(lambda: self.tabs.setCurrentWidget(self.chat))
         self.models.model_ready.connect(self._model_ready)
         manager.state_changed.connect(self._state_changed)
         self._state_changed(manager.state)

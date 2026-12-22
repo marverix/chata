@@ -1,10 +1,10 @@
+import html
 import threading
 
-from PySide6.QtCore import Signal
-from PySide6.QtGui import QColor
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
-    QProgressBar, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox, QProgressBar, QPushButton,
+    QScrollArea, QVBoxLayout, QWidget,
 )
 
 from chata import downloader, estimate, hf
@@ -12,10 +12,10 @@ from chata.downloader import Status
 from chata.estimate import Verdict
 from chata.hardware import HardwareInfo
 from chata.settings import Settings
-from chata.ui import theme
+from chata.ui import icons, theme
+from chata.ui.widgets import chip, muted_label, status_html
 from chata.ui.workers import Worker
 
-COL_MODEL, COL_SIZE, COL_FIT, COL_SPEED, COL_DOWNLOADS = range(5)
 CLIENT_SORTS = ("params_desc", "params_asc")  # orderings the Hub cannot do for us
 VERDICT_COLORS = {Verdict.COMFORTABLE: theme.OK, Verdict.TIGHT: theme.WARN, Verdict.TOO_LARGE: theme.BAD}
 
@@ -29,32 +29,28 @@ class ModelsPage(QWidget):
         self.hw, self.settings, self.get_capacity = hw, settings, get_capacity
         self.server_uses = server_uses  # server_uses(repo_id) -> True while the server runs this model
         self.all_hits: list[hf.ModelHit] = []  # everything the last search returned
-        self.hits: list[hf.ModelHit] = []  # what the table shows after filtering
-        self.verdicts: dict[int, Verdict] = {}
+        self.hits: list[hf.ModelHit] = []  # what the list shows after filtering
+        self.fits: dict[str, tuple[Verdict, str]] = {}  # repo id -> (verdict, "Comfortable (12% RAM) · ~14 tok/s")
         self.models: list[downloader.InstalledModel] = []
+        self.transfer_repo: str | None = None  # the model being downloaded or verified right now
+        self._bar: QProgressBar | None = None  # progress widgets of that model's row
+        self._progress_text: QLabel | None = None
+        self.cancel_btn: QPushButton | None = None
         self.stage_changed.connect(self._on_stage)
         self._workers: list[Worker] = []
+        self.cancel_event = threading.Event()
 
         self.query = QLineEdit(placeholderText=self.tr("Search Hugging Face (OpenVINO text models)…"))
+        self.query.addAction(icons.icon("search", theme.MUTED), QLineEdit.ActionPosition.LeadingPosition)
         self.query.returnPressed.connect(self.search)
-        self.search_btn = QPushButton(self.tr("Search"))
-        self.search_btn.clicked.connect(self.search)
-        top = QHBoxLayout()
-        top.addWidget(self.query, 1)
-        top.addWidget(self.search_btn)
 
-        self.official = QCheckBox(self.tr("Only OpenVINO/"))
-        self.official.setChecked(True)
-        self.hide_unknown = QCheckBox(self.tr("Hide unknown size"))
-        self.hide_unknown.setChecked(True)
+        self.official = chip(self.tr("Only OpenVINO/"), True)
+        self.hide_unknown = chip(self.tr("Hide unknown size"), True)
         self.hide_unknown.toggled.connect(self._render)
-        self.min_params = QComboBox()
         self.max_params = QComboBox()
-        self.min_params.addItem(self.tr("any"), None)
         for b in hf.PARAM_STEPS:
-            self.min_params.addItem(f"{b:g}B", b)
-            self.max_params.addItem(f"{b:g}B", b)
-        self.max_params.addItem(self.tr("any"), None)
+            self.max_params.addItem(self.tr("up to %1B").replace("%1", f"{b:g}"), b)
+        self.max_params.addItem(self.tr("any size"), None)
         comfy = estimate.comfortable_max_params(hw, get_capacity(), hf.PARAM_STEPS)
         self.max_params.setCurrentIndex(self.max_params.findData(comfy))
         self.sort = QComboBox()
@@ -67,82 +63,38 @@ class ModelsPage(QWidget):
         ):
             self.sort.addItem(label, key)
         self.official.toggled.connect(self.search)
-        self.min_params.currentIndexChanged.connect(self._render)
         self.max_params.currentIndexChanged.connect(self._render)
         self.sort.currentIndexChanged.connect(self._sort_changed)
         filters = QHBoxLayout()
+        filters.setSpacing(10)
         filters.addWidget(self.official)
         filters.addWidget(self.hide_unknown)
-        filters.addSpacing(12)
-        filters.addWidget(QLabel(self.tr("Parameters")))
-        filters.addWidget(self.min_params)
-        filters.addWidget(QLabel(self.tr("to")))
         filters.addWidget(self.max_params)
-        filters.addSpacing(12)
-        filters.addWidget(QLabel(self.tr("Sort by")))
         filters.addWidget(self.sort)
         filters.addStretch()
-        self.comfort_hint = QLabel(
-            self.tr("Comfortable on this computer: up to about %1B parameters.").replace("%1", f"{comfy:g}"))
+        self.comfort_hint = self.tr("Comfortable on this computer: up to about %1B parameters.").replace("%1", f"{comfy:g}")
+        self.max_params.setToolTip(self.comfort_hint)
 
-        self.table = QTableWidget(0, 5)
-        self.table.setHorizontalHeaderLabels([
-            self.tr("Model"), self.tr("Size"), self.tr("Fit"), self.tr("Speed"),
-            self.tr("Downloads"),
-        ])
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.verticalHeader().hide()
-        self.table.horizontalHeader().setSectionResizeMode(COL_MODEL, QHeaderView.ResizeMode.Stretch)
-        self.table.itemSelectionChanged.connect(self._selection_changed)
-
-        self.download_btn = QPushButton(self.tr("Download and use"))
-        theme.set_primary(self.download_btn, True)
-        self.download_btn.setEnabled(False)
-        self.download_btn.clicked.connect(self.download)
-        self.progress = QProgressBar()
-        self.progress.hide()
-        self.cancel_btn = QPushButton(self.tr("Cancel"))
-        self.cancel_btn.hide()
-        self.cancel_btn.clicked.connect(self.cancel)
-        self.cancel_event = threading.Event()
-        progress_row = QHBoxLayout()
-        progress_row.addWidget(self.progress, 1)
-        progress_row.addWidget(self.cancel_btn)
-        self.status = QLabel()
-        self.status.setWordWrap(True)
-
-        self.library = QTableWidget(0, 3)
-        self.library.setHorizontalHeaderLabels([self.tr("Installed model"), self.tr("On disk"), self.tr("Status")])
-        self.library.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.library.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.library.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.library.verticalHeader().hide()
-        self.library.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.library.setMaximumHeight(150)
-        self.library.itemSelectionChanged.connect(self._library_selection)
-        self.use_btn = QPushButton(self.tr("Use"))
-        self.use_btn.clicked.connect(self._use_installed)
-        self.verify_btn = QPushButton(self.tr("Verify / repair"))
-        self.verify_btn.clicked.connect(self.verify)
-        self.delete_btn = QPushButton(self.tr("Delete"))
-        self.delete_btn.clicked.connect(self.delete_installed)
-        actions = QHBoxLayout()
-        actions.addWidget(self.download_btn)
-        actions.addStretch()
-        actions.addWidget(self.use_btn)
-        actions.addWidget(self.verify_btn)
-        actions.addWidget(self.delete_btn)
+        self.rows = QVBoxLayout()
+        self.rows.setSpacing(10)
+        holder = QWidget()
+        holder.setObjectName("Plain")
+        holder_lay = QVBoxLayout(holder)
+        holder_lay.setContentsMargins(0, 0, 6, 0)
+        holder_lay.addLayout(self.rows)
+        holder_lay.addStretch(1)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(holder)
+        self.status = muted_label("", wrap=True)
 
         lay = QVBoxLayout(self)
-        lay.addLayout(top)
+        lay.setSpacing(12)
+        lay.addWidget(self.query)
         lay.addLayout(filters)
-        lay.addWidget(self.comfort_hint)
-        lay.addWidget(self.table, 1)
-        lay.addWidget(self.library)
-        lay.addLayout(actions)
-        lay.addLayout(progress_row)
+        lay.addWidget(scroll, 1)
         lay.addWidget(self.status)
         self.refresh_installed()
         self.search()
@@ -160,15 +112,11 @@ class ModelsPage(QWidget):
         return w
 
     def _show_error(self, msg: str) -> None:
-        self.progress.hide()
-        self.cancel_btn.hide()
-        self.search_btn.setEnabled(True)
-        self.download_btn.setEnabled(bool(self.table.selectedItems()))
+        self.transfer_repo = None
         self.refresh_installed()
         self.status.setText(self.tr("Error: ") + msg)
 
     def search(self) -> None:
-        self.search_btn.setEnabled(False)
         self.status.setText(self.tr("Searching…"))
         q = self.query.text().strip()
         official, sort = self.official.isChecked(), self.sort.currentData()
@@ -176,7 +124,6 @@ class ModelsPage(QWidget):
         self._run(lambda _p: hf.search(q, token=token, official_only=official, sort=sort), self._loaded)
 
     def _loaded(self, hits: list[hf.ModelHit]) -> None:
-        self.search_btn.setEnabled(True)
         self.all_hits = hits
         self._render()
 
@@ -188,7 +135,7 @@ class ModelsPage(QWidget):
 
     def _render(self) -> None:
         hits = hf.filter_hits(
-            self.all_hits, self.min_params.currentData(), self.max_params.currentData(),
+            self.all_hits, None, self.max_params.currentData(),
             include_unknown=not self.hide_unknown.isChecked())
         key = self.sort.currentData()
         if key in CLIENT_SORTS:
@@ -197,41 +144,148 @@ class ModelsPage(QWidget):
 
     def _fill(self, hits: list[hf.ModelHit]) -> None:
         self.hits = hits
-        self.verdicts = {}
+        self.fits = {}
         cap = self.get_capacity()
-        self.table.setRowCount(len(hits))
-        for row, h in enumerate(hits):
+        labels = {Verdict.COMFORTABLE: self.tr("Comfortable"), Verdict.TIGHT: self.tr("Tight"),
+                  Verdict.TOO_LARGE: self.tr("Too large")}
+        for h in hits:
             size = h.est_size_gb
-            cells = {COL_MODEL: h.repo_id, COL_DOWNLOADS: f"{h.downloads:,}"}
-            cells[COL_SIZE] = f"~{size:.1f} GB" if size else "?"
             if size and cap:
                 fit = estimate.fit_for(size, cap, self.hw)
-                self.verdicts[row] = fit.verdict
-                labels = {Verdict.COMFORTABLE: self.tr("Comfortable"), Verdict.TIGHT: self.tr("Tight"),
-                          Verdict.TOO_LARGE: self.tr("Too large")}
-                cells[COL_FIT] = f"{labels[fit.verdict]} ({fit.ram_percent:.0f}% RAM)"
-                cells[COL_SPEED] = f"~{fit.tok_s:.0f} tok/s"
-            else:
-                cells[COL_FIT] = cells[COL_SPEED] = "?"
-            for col, text in cells.items():
-                item = QTableWidgetItem(text)
-                if col == COL_FIT and size and cap:
-                    item.setForeground(QColor(VERDICT_COLORS[fit.verdict]))
-                self.table.setItem(row, col, item)
+                self.fits[h.repo_id] = (
+                    fit.verdict, f"{labels[fit.verdict]} ({fit.ram_percent:.0f}% RAM) · ~{fit.tok_s:.0f} tok/s")
         self.status.setText(
             self.tr("%1 of %2 models match the filters. Sizes and speeds are estimates.")
-            .replace("%1", str(len(hits))).replace("%2", str(len(self.all_hits))))
+            .replace("%1", str(len(hits))).replace("%2", str(len(self.all_hits))) + " " + self.comfort_hint)
+        self._rebuild()
+
+    # --- rows ---------------------------------------------------------------
+    def _clear_rows(self) -> None:
+        self._bar = self._progress_text = self.cancel_btn = None
+        while (item := self.rows.takeAt(0)) is not None:
+            if w := item.widget():
+                w.setParent(None)
+                w.deleteLater()
+
+    def _rebuild(self) -> None:
+        self._clear_rows()
+        installed_ids = {m.repo_id for m in self.models}
+        hits = [h for h in self.hits if h.repo_id not in installed_ids]
+        shown = installed_ids | {h.repo_id for h in hits}
+        if self.transfer_repo and self.transfer_repo not in shown:  # filtered out meanwhile: keep Cancel reachable
+            self._add_row(self.transfer_repo, "", lambda: [])
+        if self.models:
+            self.rows.addWidget(muted_label(self.tr("Installed"), "SectionTitle"))
+            for m in self.models:
+                self._add_installed(m)
+        if hits:
+            self.rows.addWidget(muted_label(self.tr("Search results"), "SectionTitle"))
+            for h in hits:
+                self._add_hit(h)
+
+    def _add_row(self, repo: str, meta_html: str, make_actions) -> None:
+        frame = QFrame()
+        frame.setObjectName("ModelRow")
+        outer = QHBoxLayout(frame)
+        outer.setContentsMargins(16, 12, 16, 12)
+        outer.setSpacing(14)
+        icon = QLabel()
+        icon.setObjectName("ModelIcon")
+        icon.setFixedSize(42, 42)
+        icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        icon.setPixmap(icons.pixmap("models", theme.MUTED, 22))
+        outer.addWidget(icon)
+        info = QVBoxLayout()
+        info.setSpacing(0)
+        name = QLabel(repo.split("/")[-1])
+        name.setObjectName("Name")
+        name.setToolTip(repo)
+        info.addWidget(name)
+        meta = muted_label(meta_html, "Meta")
+        meta.setTextFormat(Qt.TextFormat.RichText)
+        meta.setVisible(bool(meta_html))
+        info.addWidget(meta)
+        outer.addLayout(info, 1)
+        if repo == self.transfer_repo:
+            self._bar = QProgressBar()
+            self._bar.setTextVisible(False)
+            self._bar.setRange(0, 0)
+            info.addSpacing(8)
+            info.addWidget(self._bar)
+            self._progress_text = muted_label("")
+            self.cancel_btn = QPushButton(self.tr("Cancel"))
+            self.cancel_btn.clicked.connect(self.cancel)
+            outer.addWidget(self._progress_text)
+            outer.addWidget(self.cancel_btn)
+        else:
+            for w in make_actions():
+                outer.addWidget(w)
+        self.rows.addWidget(frame)
+
+    def _button(self, text: str, slot, primary: bool = False, icon: str = "") -> QPushButton:
+        b = QPushButton(text)
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        theme.set_primary(b, primary)
+        if icon:
+            b.setIcon(icons.icon(icon, theme.BG if primary else theme.INK))
+        b.setEnabled(self.transfer_repo is None)
+        b.clicked.connect(slot)
+        return b
+
+    def _menu_button(self, entries: list[tuple[str, object]]) -> QPushButton:
+        b = QPushButton()
+        b.setObjectName("IconBtn")
+        b.setIcon(icons.icon("more", theme.INK))
+        b.setToolTip(self.tr("More"))
+        b.setEnabled(self.transfer_repo is None)
+        menu = QMenu(b)
+        for text, slot in entries:
+            menu.addAction(text, slot)
+        b.clicked.connect(lambda: menu.exec(b.mapToGlobal(b.rect().bottomLeft())))
+        return b
+
+    def _add_hit(self, h: hf.ModelHit) -> None:
+        params = f"{h.params_b:g}B" if h.params_b else "?"
+        parts = [params, h.quant or "?", f"~{h.est_size_gb:.1f} GB" if h.est_size_gb else "?"]
+        text = html.escape(" · ".join(parts))
+        if h.repo_id in self.fits:
+            verdict, detail = self.fits[h.repo_id]
+            text += f' · <span style="color:{VERDICT_COLORS[verdict]}">{html.escape(detail)}</span>'
+        text += html.escape(" · " + self.tr("%1 downloads").replace("%1", f"{h.downloads:,}"))
+        self._add_row(h.repo_id, text, lambda: [
+            self._button(self.tr("Download"), lambda: self.download(h.repo_id), icon="download")])
+
+    def _add_installed(self, m: downloader.InstalledModel) -> None:
+        ready = m.status == Status.READY
+        size = f"{m.size_bytes / 1024**3:.2f} GB"
+        if ready:
+            label = self.tr("Ready (selected)") if m.repo_id == self.settings.active_model else self.tr("Ready")
+            text = html.escape(f"{size} · {label}")
+        else:
+            text = html.escape(size + " · ") + (
+                f'<span style="color:{theme.BAD}">{html.escape(self.tr("Incomplete or damaged — use Verify / repair"))}</span>')
+
+        def actions() -> list[QWidget]:
+            out: list[QWidget] = []
+            if ready and self.server_uses(m.repo_id):
+                running = QLabel(status_html(theme.OK, self.tr("Running")))
+                running.setTextFormat(Qt.TextFormat.RichText)
+                out.append(running)
+            elif ready:
+                out.append(self._button(self.tr("Use"), lambda: self._select(m.repo_id), primary=True))
+            else:
+                out.append(self._button(self.tr("Verify / repair"), lambda: self.verify(m.repo_id), primary=True))
+            entries = [(self.tr("Delete"), lambda: self.delete_installed(m))]
+            if ready:
+                entries.insert(0, (self.tr("Verify / repair"), lambda: self.verify(m.repo_id)))
+            out.append(self._menu_button(entries))
+            return out
+
+        self._add_row(m.repo_id, text, actions)
 
     # --- download -----------------------------------------------------------
-    def _selection_changed(self) -> None:
-        self.download_btn.setEnabled(bool(self.table.selectedItems()))
-
-    def download(self) -> None:
-        row = self.table.currentRow()
-        if row < 0:
-            return
-        repo = self.hits[row].repo_id
-        if self.verdicts.get(row) == Verdict.TOO_LARGE:
+    def download(self, repo: str) -> None:
+        if self.fits.get(repo, (None,))[0] == Verdict.TOO_LARGE:
             answer = QMessageBox.warning(
                 self, self.tr("Chata"),
                 self.tr("This model is probably too large for your computer. Download it anyway?"),
@@ -242,15 +296,9 @@ class ModelsPage(QWidget):
         self._transfer(repo, verify=False)
 
     def _transfer(self, repo: str, verify: bool) -> None:
-        self.download_btn.setEnabled(False)
-        self.verify_btn.setEnabled(False)
-        self.delete_btn.setEnabled(False)
+        self.transfer_repo = repo
         self.cancel_event = threading.Event()
-        self.progress.setRange(0, 0)
-        self.progress.setFormat("")
-        self.progress.show()
-        self.cancel_btn.setEnabled(True)
-        self.cancel_btn.show()
+        self._rebuild()
         self.status.setText(self.tr("Checking %1…").replace("%1", repo))
 
         def job(progress):
@@ -265,7 +313,8 @@ class ModelsPage(QWidget):
 
     def cancel(self) -> None:
         self.cancel_event.set()
-        self.cancel_btn.setEnabled(False)
+        if self.cancel_btn:
+            self.cancel_btn.setEnabled(False)
         self.status.setText(self.tr("Cancelling…"))
 
     def _transfer_failed(self, message: str) -> None:
@@ -281,25 +330,22 @@ class ModelsPage(QWidget):
             worker.wait(3000)
 
     def _on_stage(self, name: str, repo: str) -> None:
-        self.progress.setRange(0, 0)
+        if self._bar:
+            self._bar.setRange(0, 0)
         text = self.tr("Verifying %1…") if name == "verifying" else self.tr("Downloading %1…")
         self.status.setText(text.replace("%1", repo))
 
-    def verify(self) -> None:
-        model = self._selected_installed()
-        if model:
-            self._transfer(model.repo_id, verify=True)
+    def verify(self, repo: str) -> None:
+        self._transfer(repo, verify=True)
 
     def _on_progress(self, done: int, total: int) -> None:
-        if total:
-            self.progress.setRange(0, 1000)
-            self.progress.setValue(int(done / total * 1000))
-            self.progress.setFormat(f"{done / 1024**3:.2f} / {total / 1024**3:.2f} GB (%p%)")
+        if total and self._bar and self._progress_text:
+            self._bar.setRange(0, 1000)
+            self._bar.setValue(int(done / total * 1000))
+            self._progress_text.setText(f"{done / total:.0%} · {done / 1024**3:.1f} / {total / 1024**3:.1f} GB")
 
     def _downloaded(self, repo: str, select: bool = True) -> None:
-        self.progress.hide()
-        self.cancel_btn.hide()
-        self.download_btn.setEnabled(bool(self.table.selectedItems()))
+        self.transfer_repo = None
         self.status.setText(self.tr("%1 is ready and verified.").replace("%1", repo))
         self.refresh_installed()
         if select:
@@ -308,38 +354,9 @@ class ModelsPage(QWidget):
     # --- installed models ---------------------------------------------------
     def refresh_installed(self) -> None:
         self.models = downloader.installed()
-        self.library.setRowCount(len(self.models))
-        for row, m in enumerate(self.models):
-            ready = m.status == Status.READY
-            label = self.tr("Ready") if ready else self.tr("Incomplete or damaged — use Verify / repair")
-            if ready and m.repo_id == self.settings.active_model:
-                label = self.tr("Ready (selected)")
-            cells = (m.repo_id, f"{m.size_bytes / 1024**3:.2f} GB", label)
-            for col, text in enumerate(cells):
-                item = QTableWidgetItem(text)
-                if col == 2:
-                    item.setForeground(QColor(theme.OK if ready else theme.BAD))
-                self.library.setItem(row, col, item)
-        self._library_selection()
+        self._rebuild()
 
-    def _selected_installed(self) -> downloader.InstalledModel | None:
-        row = self.library.currentRow()
-        return self.models[row] if 0 <= row < len(self.models) else None
-
-    def _library_selection(self) -> None:
-        m = self._selected_installed()
-        self.use_btn.setEnabled(m is not None and m.status == Status.READY)
-        self.verify_btn.setEnabled(m is not None)
-        self.delete_btn.setEnabled(m is not None)
-
-    def _use_installed(self) -> None:
-        if (m := self._selected_installed()) and m.status == Status.READY:
-            self._select(m.repo_id)
-
-    def delete_installed(self) -> None:
-        m = self._selected_installed()
-        if m is None:
-            return
+    def delete_installed(self, m: downloader.InstalledModel) -> None:
         if self.server_uses(m.repo_id):
             QMessageBox.information(self, self.tr("Chata"), self.tr("Stop the server before deleting the model it is using."))
             return

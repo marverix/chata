@@ -23,6 +23,15 @@ PATHS = {
     "settings": '<path d="M3.5 7h9M18.5 7h2M3.5 17h2M11.5 17h9"/><circle cx="15.5" cy="7" r="3"/><circle cx="8.5" cy="17" r="3"/>',
     "chevron": '<path d="m6 9 6 6 6-6"/>',
     "check": '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+    "search": '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+    "stop": '<rect x="6.5" y="6.5" width="11" height="11" rx="3"/>',
+    "play": '<path d="M8 5.5v13l10.5-6.5L8 5.5Z"/>',
+    "download": '<path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/>',
+    "plus": '<path d="M12 5v14M5 12h14"/>',
+    "globe": '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.4 3.7 5.2 3.7 8.5s-1.2 6.1-3.7 8.5'
+             'c-2.5-2.4-3.7-5.2-3.7-8.5S9.5 5.9 12 3.5Z"/>',
+    "send": '<path d="M21 3 10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5 21 3Z"/>',
+    "more": '<circle cx="5.5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18.5" cy="12" r="1"/>',
 }
 # The outline of the mark (a house-shaped tag); the window in the middle is drawn separately.
 MARK = ('<path d="M12 3.2c.6 0 1.1.2 1.5.6l5 5c.4.4.6.9.6 1.5V16a3.5 3.5 0 0 1-3.5 3.5H8.4A3.5 3.5 0 0 1 5 16'
@@ -45,6 +54,11 @@ def pixmap(name: str, color: str, size: int, scale: float = 2.0) -> QPixmap:
     _svg(PATHS[name], color).render(p, QRectF(0, 0, size, size))
     p.end()
     return pm
+
+
+def icon(name: str, color: str = theme.INK) -> QIcon:
+    """A single-colour icon for a button (use `theme.BG` on a filled primary button)."""
+    return QIcon(pixmap(name, color, 24))
 
 
 def line_icon(name: str, color: str = theme.MUTED, active: str = theme.INK) -> QIcon:

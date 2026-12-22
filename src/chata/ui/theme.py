@@ -75,6 +75,22 @@ def stylesheet(images: dict[str, str]) -> str:
 #Footer {{ border-top: 1px solid {LINE}; font-size: 13px; }}
 #Banner {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 14px; }}
 
+#Card, #ModelRow {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 16px; }}
+#Row {{ border: 0; border-top: 1px solid {LINE}; background: transparent; }}
+#Row[first="true"] {{ border-top: 0; }}
+#CardTitle {{ font-size: 15px; font-weight: 700; }}
+#Muted, #Meta {{ color: {MUTED}; }}
+#Meta {{ font-size: 13px; }}
+#Name {{ font-weight: 700; }}
+#SectionTitle {{ color: {MUTED}; font-weight: 700; font-size: 13px; }}
+#ModelIcon {{ border: 1.5px solid {LINE2}; border-radius: 14px; background: transparent; }}
+QScrollArea, #Plain {{ background: transparent; border: 0; }}
+QPushButton#Chip {{ min-height: 34px; padding: 0 14px; color: {MUTED}; }}
+QPushButton#Chip:checked {{ border-color: {INK}; color: {INK}; background: {HOVER}; }}
+QPushButton#IconBtn {{ min-width: 38px; max-width: 38px; padding: 0; }}
+QPushButton#SendBtn {{ min-width: 46px; max-width: 46px; min-height: 46px; max-height: 46px; padding: 0; }}
+QPushButton#NewChat {{ text-align: center; }}
+
 QPushButton {{ min-height: 38px; padding: 0 16px; border: 1.5px solid {LINE2}; border-radius: 14px;
     background: transparent; font-weight: 700; }}
 QPushButton:hover {{ background: {HOVER}; }}
@@ -112,8 +128,8 @@ QCheckBox::indicator {{ width: 20px; height: 20px; border: 1.5px solid {LINE2}; 
 QCheckBox::indicator:hover {{ border-color: {INK}; }}
 QCheckBox::indicator:checked {{ background: {INK}; border-color: {INK}; image: url({images['check']}); }}
 
-QProgressBar {{ border: 0; border-radius: 5px; background: {LINE}; min-height: 10px; max-height: 10px; color: transparent; }}
-QProgressBar::chunk {{ background: {INK}; border-radius: 5px; }}
+QProgressBar {{ border: 0; border-radius: 3px; background: {LINE}; min-height: 6px; max-height: 6px; color: transparent; }}
+QProgressBar::chunk {{ background: {INK}; border-radius: 3px; }}
 
 QTableWidget {{ gridline-color: transparent; outline: 0; border-color: {LINE}; }}
 QTableWidget::item {{ padding: 6px 10px; border-bottom: 1px solid {LINE}; }}

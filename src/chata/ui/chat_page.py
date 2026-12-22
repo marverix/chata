@@ -5,7 +5,7 @@ import httpx
 from PySide6.QtCore import QLocale, QUrl, Qt, QThread, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
-    QCheckBox, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton,
+    QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton,
     QSplitter, QTextBrowser, QVBoxLayout, QWidget,
 )
 
@@ -13,7 +13,8 @@ from chata import server_manager as sm
 from chata import reasoning, websearch
 from chata.sessions import SessionStore
 from chata.settings import Settings
-from chata.ui import markdown, theme
+from chata.ui import icons, markdown, theme
+from chata.ui.widgets import chip
 
 
 class ChatWorker(QThread):
@@ -128,6 +129,7 @@ class ChatPage(QWidget):
         self.sessions.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.sessions.currentItemChanged.connect(self._session_picked)
         new_btn = QPushButton(self.tr("New chat"))
+        new_btn.setIcon(icons.icon("plus", theme.INK))
         new_btn.clicked.connect(self.new_session)
         del_btn = QPushButton(self.tr("Delete"))
         del_btn.clicked.connect(self.delete_session)
@@ -140,25 +142,26 @@ class ChatPage(QWidget):
 
         self.transcript = QTextBrowser(openLinks=False)
         self.transcript.anchorClicked.connect(self._anchor)
-        self.search_toggle = QCheckBox(self.tr("Search the web"))
+        self.search_toggle = chip(self.tr("Search the web"), icon=icons.icon("globe", theme.INK))
         self.search_toggle.setToolTip(self.tr(
             "Searches the web for your message and gives the results to the model. "
             "Your message is sent to the search engine chosen in Settings."))
         self.search_toggle.setChecked(settings.web_search)
         self.search_toggle.toggled.connect(self._search_toggled)
         self.input = InputBox(placeholderText=self.tr("Message (Enter sends, Shift+Enter adds a line)"))
-        self.input.setFixedHeight(90)
+        self.input.setFixedHeight(52)
         self.input.submitted.connect(self.send)
-        self.send_btn = QPushButton(self.tr("Send"))
+        self.send_btn = QPushButton()
+        self.send_btn.setObjectName("SendBtn")
+        self.send_btn.setIcon(icons.icon("send", theme.BG))
+        self.send_btn.setToolTip(self.tr("Send"))
         self.send_btn.clicked.connect(self.send)
         theme.set_primary(self.send_btn, True)
         irow = QHBoxLayout()
         irow.addWidget(self.input, 1)
-        buttons = QVBoxLayout()
-        buttons.addWidget(self.send_btn)
-        buttons.addWidget(self.search_toggle)
-        buttons.addStretch()
-        irow.addLayout(buttons)
+        irow.setSpacing(10)
+        irow.addWidget(self.search_toggle, 0, Qt.AlignmentFlag.AlignBottom)
+        irow.addWidget(self.send_btn, 0, Qt.AlignmentFlag.AlignBottom)
         main = QWidget()
         ml = QVBoxLayout(main)
         ml.setContentsMargins(0, 0, 0, 0)

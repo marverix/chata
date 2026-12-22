@@ -64,6 +64,7 @@ Modules:
 | `language.py` | Discover and install Qt translators |
 | `ui/theme.py` | The "Paper" look: colors, bundled Nunito font, the big QSS, `set_primary(button, bool)` |
 | `ui/icons.py` | Own line icons, the logo mark with its status lamp (`StatusMark`), tray/window icon (`app_icon(state)`) |
+| `ui/widgets.py` | `Card` (panel with key/value rows), `chip`, status dot helpers shared by the pages |
 | `ui/nav.py` | `NavStack`: icon rail on the left, page title, stacked pages, footer status line |
 
 ## Rules that came from real bugs
@@ -118,6 +119,9 @@ Modules:
 
 ## Look and feel (GUI)
 
+- Pages are cards and rows, not tables or group boxes: Dashboard = two `Card`s plus an estimate card, Models = a scrolling list of
+  `ModelRow` frames (installed first, then search results, each with its own action; a transfer shows its progress bar inside
+  its row), Settings = cards. Filters and options are `chip`s.
 - Colors and QSS live in `ui/theme.py`; do not hard-code colors in pages, import them from `theme`.
 - **Only font weights 400 and 700 work.** Qt maps 600 to ExtraLight, and the variable Nunito rendered 700 too
   light, so `assets/fonts/` holds static Regular/Bold instances (OFL, license file included). New assets
