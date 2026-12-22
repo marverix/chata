@@ -1,7 +1,7 @@
 import html
 import threading
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QTimer, Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox, QProgressBar, QPushButton,
     QScrollArea, QVBoxLayout, QWidget,
@@ -34,6 +34,7 @@ class ModelsPage(QWidget):
         self.fits: dict[str, tuple[Verdict, str]] = {}  # repo id -> (verdict, "Comfortable (12% RAM) · ~14 tok/s")
         self.models: list[downloader.InstalledModel] = []
         self.transfer_repo: str | None = None  # the model being downloaded or verified right now
+        self._pinned: str | None = None  # a search result being downloaded: it stays where it is until done
         self._bar: QProgressBar | None = None  # progress widgets of that model's row
         self._progress_text: QLabel | None = None
         self.cancel_btn: QPushButton | None = None
@@ -84,7 +85,7 @@ class ModelsPage(QWidget):
         holder_lay.setContentsMargins(0, 0, 6, 0)
         holder_lay.addLayout(self.rows)
         holder_lay.addStretch(1)
-        scroll = QScrollArea()
+        self.scroll = scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -113,7 +114,7 @@ class ModelsPage(QWidget):
         return w
 
     def _show_error(self, msg: str) -> None:
-        self.transfer_repo = None
+        self.transfer_repo = self._pinned = None
         self.refresh_installed()
         self.status.setText(self.tr("Error: ") + msg)
 
@@ -169,20 +170,25 @@ class ModelsPage(QWidget):
                 w.deleteLater()
 
     def _rebuild(self) -> None:
+        # Rebuilding empties the list for a moment, which would throw the scroll position away.
+        bar = self.scroll.verticalScrollBar()
+        position = bar.value()
         self._clear_rows()
         installed_ids = {m.repo_id for m in self.models}
-        hits = [h for h in self.hits if h.repo_id not in installed_ids]
+        hits = [h for h in self.hits if h.repo_id not in installed_ids or h.repo_id == self._pinned]
         shown = installed_ids | {h.repo_id for h in hits}
         if self.transfer_repo and self.transfer_repo not in shown:  # filtered out meanwhile: keep Cancel reachable
             self._add_row(self.transfer_repo, "", lambda: [])
         if self.models:
             self.rows.addWidget(muted_label(self.tr("Installed"), "SectionTitle"))
             for m in self.models:
-                self._add_installed(m)
+                if m.repo_id != self._pinned:  # a half-downloaded model would jump to the top of the list
+                    self._add_installed(m)
         if hits:
             self.rows.addWidget(muted_label(self.tr("Search results"), "SectionTitle"))
             for h in hits:
                 self._add_hit(h)
+        QTimer.singleShot(0, lambda: bar.setValue(position))  # after the new rows have been laid out
 
     def _add_row(self, repo: str, meta_html: str, make_actions) -> None:
         frame = QFrame()
@@ -303,6 +309,8 @@ class ModelsPage(QWidget):
 
     def _transfer(self, repo: str, verify: bool) -> None:
         self.transfer_repo = repo
+        in_results = any(h.repo_id == repo for h in self.hits)
+        self._pinned = repo if in_results and not any(m.repo_id == repo for m in self.models) else None
         self.cancel_event = threading.Event()
         self._rebuild()
         self.status.setText(self.tr("Checking %1…").replace("%1", repo))
@@ -351,7 +359,7 @@ class ModelsPage(QWidget):
             self._progress_text.setText(f"{done / total:.0%} · {done / 1024**3:.1f} / {total / 1024**3:.1f} GB")
 
     def _downloaded(self, repo: str, select: bool = True) -> None:
-        self.transfer_repo = None
+        self.transfer_repo = self._pinned = None
         self.status.setText(self.tr("%1 is ready and verified.").replace("%1", repo))
         self.refresh_installed()
         if select:
