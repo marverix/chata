@@ -97,13 +97,14 @@ Wykryto: %1</translation>
     </message>
     <message>
         <location filename="../ui/pages/chat.py" line="147"/>
+        <location filename="../ui/pages/chat.py" line="309"/>
         <source>Search the web</source>
         <translation>Szukaj w internecie</translation>
     </message>
     <message>
         <location filename="../ui/pages/chat.py" line="149"/>
-        <source>Searches the web for your message and gives the results to the model. Your message is sent to the search engine chosen in Settings.</source>
-        <translation>Wyszukuje w internecie Twoją wiadomość i przekazuje wyniki modelowi. Wiadomość jest wysyłana do wyszukiwarki wybranej w Ustawieniach.</translation>
+        <source>Searches the web for your message and gives the results to the model. Your message is sent to the search engine you pick here.</source>
+        <translation>Szuka w internecie na podstawie Twojej wiadomości i przekazuje wyniki modelowi. Wiadomość jest wysyłana do wyszukiwarki wybranej tutaj.</translation>
     </message>
     <message>
         <location filename="../ui/pages/chat.py" line="153"/>
@@ -131,32 +132,42 @@ Wykryto: %1</translation>
         <translation>Serwer startuje…</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="301"/>
+        <location filename="../ui/pages/chat.py" line="316"/>
+        <source>No web search</source>
+        <translation>Bez szukania w internecie</translation>
+    </message>
+    <message>
+        <location filename="../ui/pages/chat.py" line="319"/>
+        <source>%1 (add an API key in Settings)</source>
+        <translation>%1 (dodaj klucz API w Ustawieniach)</translation>
+    </message>
+    <message>
+        <location filename="../ui/pages/chat.py" line="344"/>
         <source>Searching the web…</source>
         <translation>Szukam w internecie…</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="301"/>
+        <location filename="../ui/pages/chat.py" line="344"/>
         <source>Answering…</source>
         <translation>Odpowiadam…</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="305"/>
+        <location filename="../ui/pages/chat.py" line="348"/>
         <source>Web search did not run, answering without it: %1</source>
         <translation>Wyszukiwanie nie zadziałało, odpowiadam bez niego: %1</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="312"/>
+        <location filename="../ui/pages/chat.py" line="355"/>
         <source>The model got stuck repeating itself and was stopped. Ask again or rephrase; a larger model may cope better.</source>
         <translation>Model utknął w powtarzaniu się i został zatrzymany. Zadaj pytanie ponownie lub sformułuj je inaczej; większy model może sobie lepiej poradzić.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="315"/>
+        <location filename="../ui/pages/chat.py" line="358"/>
         <source>The reply hit the length limit and was cut off. Type &quot;continue&quot; to get the rest.</source>
         <translation>Odpowiedź osiągnęła limit długości i została ucięta. Napisz „kontynuuj”, aby dostać resztę.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="332"/>
+        <location filename="../ui/pages/chat.py" line="375"/>
         <source>Sources</source>
         <translation>Źródła</translation>
     </message>
@@ -411,23 +422,23 @@ Wykryto: %1</translation>
     </message>
     <message>
         <location filename="../ui/__tests__/test_language.py" line="14"/>
-        <location filename="../ui/pages/models.py" line="217"/>
+        <location filename="../ui/pages/models.py" line="222"/>
         <source>Cancel</source>
         <translation>Anuluj</translation>
     </message>
     <message>
-        <location filename="../ui/pages/models.py" line="276"/>
+        <location filename="../ui/pages/models.py" line="281"/>
         <source>Use</source>
         <translation>Użyj</translation>
     </message>
     <message>
-        <location filename="../ui/pages/models.py" line="278"/>
-        <location filename="../ui/pages/models.py" line="281"/>
+        <location filename="../ui/pages/models.py" line="283"/>
+        <location filename="../ui/pages/models.py" line="286"/>
         <source>Verify / repair</source>
         <translation>Weryfikuj / napraw</translation>
     </message>
     <message>
-        <location filename="../ui/pages/models.py" line="279"/>
+        <location filename="../ui/pages/models.py" line="284"/>
         <source>Delete</source>
         <translation>Usuń</translation>
     </message>
@@ -482,89 +493,89 @@ Wykryto: %1</translation>
         <translation>Wyniki wyszukiwania</translation>
     </message>
     <message>
-        <location filename="../ui/pages/models.py" line="240"/>
+        <location filename="../ui/pages/models.py" line="245"/>
         <source>More</source>
         <translation>Więcej</translation>
     </message>
     <message>
-        <location filename="../ui/pages/models.py" line="255"/>
+        <location filename="../ui/pages/models.py" line="260"/>
         <source>%1 downloads</source>
         <translation>%1 pobrań</translation>
     </message>
     <message>
-        <location filename="../ui/pages/models.py" line="257"/>
+        <location filename="../ui/pages/models.py" line="262"/>
         <source>Download</source>
         <translation>Pobierz</translation>
     </message>
     <message>
-        <location filename="../ui/pages/models.py" line="272"/>
+        <location filename="../ui/pages/models.py" line="277"/>
         <source>Running</source>
         <translation>Działa</translation>
     </message>
     <message>
-        <location filename="../ui/pages/models.py" line="291"/>
-        <location filename="../ui/pages/models.py" line="362"/>
-        <location filename="../ui/pages/models.py" line="365"/>
+        <location filename="../ui/pages/models.py" line="296"/>
+        <location filename="../ui/pages/models.py" line="367"/>
+        <location filename="../ui/pages/models.py" line="370"/>
         <source>Chata</source>
         <translation>Chata</translation>
     </message>
     <message>
-        <location filename="../ui/pages/models.py" line="292"/>
+        <location filename="../ui/pages/models.py" line="297"/>
         <source>This model is probably too large for your computer. Download it anyway?</source>
         <translation>Ten model jest prawdopodobnie za duży dla Twojego komputera. Pobrać mimo to?</translation>
     </message>
     <message>
-        <location filename="../ui/pages/models.py" line="303"/>
+        <location filename="../ui/pages/models.py" line="308"/>
         <source>Checking %1…</source>
         <translation>Sprawdzanie %1…</translation>
     </message>
     <message>
-        <location filename="../ui/pages/models.py" line="319"/>
+        <location filename="../ui/pages/models.py" line="324"/>
         <source>Cancelling…</source>
         <translation>Anulowanie…</translation>
     </message>
     <message>
-        <location filename="../ui/pages/models.py" line="325"/>
+        <location filename="../ui/pages/models.py" line="330"/>
         <source>Cancelled. The unfinished model stays listed as incomplete; delete it or download it again.</source>
         <translation>Anulowano. Niedokończony model pozostaje na liście jako niekompletny; usuń go albo pobierz ponownie.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/models.py" line="336"/>
+        <location filename="../ui/pages/models.py" line="341"/>
         <source>Verifying %1…</source>
         <translation>Weryfikacja %1…</translation>
     </message>
     <message>
-        <location filename="../ui/pages/models.py" line="336"/>
+        <location filename="../ui/pages/models.py" line="341"/>
         <source>Downloading %1…</source>
         <translation>Pobieranie %1…</translation>
     </message>
     <message>
-        <location filename="../ui/pages/models.py" line="350"/>
+        <location filename="../ui/pages/models.py" line="355"/>
         <source>%1 is ready and verified.</source>
         <translation>Model %1 jest gotowy i zweryfikowany.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/models.py" line="263"/>
+        <location filename="../ui/pages/models.py" line="268"/>
         <source>Ready</source>
         <translation>Gotowy</translation>
     </message>
     <message>
-        <location filename="../ui/pages/models.py" line="263"/>
+        <location filename="../ui/pages/models.py" line="268"/>
         <source>Ready (selected)</source>
         <translation>Gotowy (wybrany)</translation>
     </message>
     <message>
-        <location filename="../ui/pages/models.py" line="362"/>
+        <location filename="../ui/pages/models.py" line="367"/>
         <source>Stop the server before deleting the model it is using.</source>
         <translation>Zatrzymaj serwer, zanim usuniesz model, z którego korzysta.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/models.py" line="366"/>
+        <location filename="../ui/pages/models.py" line="371"/>
         <source>Delete %1 (%2 GB) from disk?</source>
         <translation>Usunąć %1 (%2 GB) z dysku?</translation>
     </message>
     <message>
-        <location filename="../ui/pages/models.py" line="377"/>
+        <location filename="../ui/pages/models.py" line="382"/>
         <source>%1 was deleted.</source>
         <translation>Usunięto %1.</translation>
     </message>
@@ -572,82 +583,82 @@ Wykryto: %1</translation>
 <context>
     <name>SettingsPage</name>
     <message>
-        <location filename="../ui/pages/settings.py" line="82"/>
+        <location filename="../ui/pages/settings.py" line="68"/>
         <source>Show</source>
         <translation>Pokaż</translation>
     </message>
     <message>
-        <location filename="../ui/pages/settings.py" line="86"/>
+        <location filename="../ui/pages/settings.py" line="72"/>
         <source>Optional. With a token, Hugging Face treats your downloads as authenticated: higher rate limits and access to gated models. It can help when anonymous downloads are throttled, but it cannot exceed your own connection speed. Create a token at huggingface.co/settings/tokens (read access is enough).</source>
         <translation>Opcjonalne. Z tokenem Hugging Face traktuje pobieranie jako uwierzytelnione: wyższe limity zapytań i dostęp do modeli z ograniczonym dostępem. Może pomóc, gdy anonimowe pobieranie jest dławione, ale nie przekroczy prędkości Twojego łącza. Token utworzysz na huggingface.co/settings/tokens (wystarczy dostęp tylko do odczytu).</translation>
     </message>
     <message>
-        <location filename="../ui/pages/settings.py" line="90"/>
+        <location filename="../ui/pages/settings.py" line="76"/>
         <source>Save</source>
         <translation>Zapisz</translation>
     </message>
     <message>
-        <location filename="../ui/pages/settings.py" line="26"/>
+        <location filename="../ui/pages/settings.py" line="25"/>
         <source>System default</source>
         <translation>Domyślny systemowy</translation>
     </message>
     <message>
-        <location filename="../ui/pages/settings.py" line="31"/>
+        <location filename="../ui/pages/settings.py" line="30"/>
         <source>Restart now</source>
         <translation>Uruchom ponownie</translation>
     </message>
     <message>
-        <location filename="../ui/pages/settings.py" line="34"/>
+        <location filename="../ui/pages/settings.py" line="33"/>
         <source>The new language applies after a restart.</source>
         <translation>Nowy język zadziała po ponownym uruchomieniu.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/settings.py" line="38"/>
+        <location filename="../ui/pages/settings.py" line="37"/>
         <source>Language</source>
         <translation>Język</translation>
     </message>
     <message>
-        <location filename="../ui/pages/settings.py" line="93"/>
+        <location filename="../ui/pages/settings.py" line="49"/>
+        <source>Optional. Wikipedia needs no key but covers encyclopedic knowledge only, not news or prices. LangSearch searches the whole web: create a free API key at langsearch.com (no card needed) and paste it here. LangSearch then appears in the chat&apos;s web search menu, next to the message box.</source>
+        <translation>Opcjonalne. Wikipedia nie wymaga klucza, ale obejmuje tylko wiedzę encyklopedyczną, bez wiadomości i cen. LangSearch przeszukuje cały internet: darmowy klucz API utworzysz na langsearch.com (bez karty) i wkleisz go tutaj. LangSearch pojawi się wtedy w menu wyszukiwania w czacie, obok pola wiadomości.</translation>
+    </message>
+    <message>
+        <location filename="../ui/pages/settings.py" line="79"/>
         <source>Remove</source>
         <translation>Usuń</translation>
     </message>
     <message>
-        <location filename="../ui/pages/settings.py" line="102"/>
+        <location filename="../ui/pages/settings.py" line="88"/>
         <source>Hugging Face</source>
         <translation>Hugging Face</translation>
     </message>
     <message>
-        <location filename="../ui/pages/settings.py" line="61"/>
-        <source>Wikipedia needs no key but covers encyclopedic knowledge only, not news or prices. LangSearch searches the whole web: create a free API key at langsearch.com (no card needed). The chat sends your message to the chosen engine when &quot;Search the web&quot; is on.</source>
-        <translation>Wikipedia nie wymaga klucza, ale obejmuje tylko wiedzę encyklopedyczną, bez wiadomości i cen. LangSearch przeszukuje cały internet: darmowy klucz API utworzysz na langsearch.com (bez karty). Czat wysyła Twoją wiadomość do wybranej wyszukiwarki, gdy włączone jest „Szukaj w internecie”.</translation>
-    </message>
-    <message>
-        <location filename="../ui/pages/settings.py" line="57"/>
+        <location filename="../ui/pages/settings.py" line="46"/>
         <source>LangSearch API key</source>
         <translation>Klucz API LangSearch</translation>
     </message>
     <message>
-        <location filename="../ui/pages/settings.py" line="64"/>
+        <location filename="../ui/pages/settings.py" line="52"/>
         <source>Web search</source>
         <translation>Wyszukiwanie w internecie</translation>
     </message>
     <message>
-        <location filename="../ui/pages/settings.py" line="146"/>
+        <location filename="../ui/pages/settings.py" line="127"/>
         <source>Token removed.</source>
         <translation>Token usunięty.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/settings.py" line="149"/>
+        <location filename="../ui/pages/settings.py" line="130"/>
         <source>Checking token…</source>
         <translation>Sprawdzam token…</translation>
     </message>
     <message>
-        <location filename="../ui/pages/settings.py" line="158"/>
+        <location filename="../ui/pages/settings.py" line="139"/>
         <source>Saved. Signed in as %1.</source>
         <translation>Zapisano. Zalogowano jako %1.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/settings.py" line="162"/>
+        <location filename="../ui/pages/settings.py" line="143"/>
         <source>The token was not saved: %1</source>
         <translation>Token nie został zapisany: %1</translation>
     </message>

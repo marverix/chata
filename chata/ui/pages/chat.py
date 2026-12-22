@@ -2,11 +2,11 @@ import html
 import json
 
 import httpx
-from PySide6.QtCore import QLocale, QUrl, Qt, QThread, Signal
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QLocale, QPoint, QUrl, Qt, QThread, Signal
+from PySide6.QtGui import QActionGroup, QDesktopServices
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton,
-    QSplitter, QTextBrowser, QVBoxLayout, QWidget,
+    QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu, QPlainTextEdit,
+    QPushButton, QSplitter, QTextBrowser, QVBoxLayout, QWidget,
 )
 
 from chata.ui import server_manager as sm
@@ -144,12 +144,12 @@ class ChatPage(QWidget):
 
         self.transcript = QTextBrowser(openLinks=False)
         self.transcript.anchorClicked.connect(self._anchor)
-        self.search_toggle = chip(self.tr("Search the web"), icon=icons.icon("globe", theme.INK))
-        self.search_toggle.setToolTip(self.tr(
+        self.search_btn = chip(self.tr("Search the web"), icon=icons.icon("globe", theme.INK))
+        self.search_btn.setToolTip(self.tr(
             "Searches the web for your message and gives the results to the model. "
-            "Your message is sent to the search engine chosen in Settings."))
-        self.search_toggle.setChecked(settings.web_search)
-        self.search_toggle.toggled.connect(self._search_toggled)
+            "Your message is sent to the search engine you pick here."))
+        self.search_btn.clicked.connect(self._pick_search)
+        self._refresh_search()
         self.input = InputBox(placeholderText=self.tr("Message (Enter sends, Shift+Enter adds a line)"))
         self.input.setFixedHeight(52)
         self.input.submitted.connect(self.send)
@@ -162,7 +162,7 @@ class ChatPage(QWidget):
         irow = QHBoxLayout()
         irow.addWidget(self.input, 1)
         irow.setSpacing(10)
-        irow.addWidget(self.search_toggle, 0, Qt.AlignmentFlag.AlignBottom)
+        irow.addWidget(self.search_btn, 0, Qt.AlignmentFlag.AlignBottom)
         irow.addWidget(self.send_btn, 0, Qt.AlignmentFlag.AlignBottom)
         main = QWidget()
         ml = QVBoxLayout(main)
@@ -276,9 +276,10 @@ class ChatPage(QWidget):
         history = [{"role": m.role, "content": reasoning.split_stored(m.content)[1] if m.role == "assistant" else m.content}
                    for m in self.store.messages(self.session_id)]
         sid = self.session_id
+        self._refresh_search()
         search = ({"engine": self.settings.search_engine, "api_key": self.settings.langsearch_api_key,
                    "lang": (self.settings.language or QLocale().name())[:2].lower() or "en"}
-                  if self.search_toggle.isChecked() else None)
+                  if self.settings.web_search else None)
         self.worker = ChatWorker(self.manager.base_url, self.manager.model_id, history, search, self)
         self.worker.status.connect(self._on_status)
         self.worker.notice.connect(self._on_notice)
@@ -293,9 +294,51 @@ class ChatPage(QWidget):
         self._reload_sessions(sid)
         self._render()
 
-    def _search_toggled(self, on: bool) -> None:
-        self.settings.web_search = on
-        self.settings.save()
+    # --- web search choice ----------------------------------------------------
+    def _engine_names(self) -> dict[str, str]:
+        return {websearch.WIKIPEDIA: "Wikipedia", websearch.LANGSEARCH: "LangSearch"}
+
+    def _refresh_search(self) -> None:
+        """Show the current choice on the button. An engine whose key was removed in Settings falls back
+        to Wikipedia, so the label always tells where the next message would go."""
+        st = self.settings
+        if not websearch.usable(st.search_engine, st.langsearch_api_key):
+            st.search_engine = websearch.WIKIPEDIA
+            st.save()
+        self.search_btn.setChecked(st.web_search)
+        self.search_btn.setText(self._engine_names()[st.search_engine] if st.web_search else self.tr("Search the web"))
+
+    def _pick_search(self) -> None:
+        self._refresh_search()  # the click toggled the chip; the menu decides, not the click
+        st = self.settings
+        menu = QMenu(self)
+        group = QActionGroup(menu)
+        choices = [(self.tr("No web search"), None, True)]
+        for engine, name in self._engine_names().items():
+            ok = websearch.usable(engine, st.langsearch_api_key)
+            label = name if ok else self.tr("%1 (add an API key in Settings)").replace("%1", name)
+            choices.append((label, engine, ok))
+        for label, engine, ok in choices:
+            action = menu.addAction(label)
+            action.setCheckable(True)
+            action.setEnabled(ok)
+            action.setChecked(engine == st.search_engine if engine and st.web_search else engine is None and not st.web_search)
+            action.setData(engine)
+            group.addAction(action)
+        menu.adjustSize()
+        chosen = menu.exec(self.search_btn.mapToGlobal(QPoint(0, -menu.sizeHint().height() - 6)))
+        if chosen is None:
+            return
+        engine = chosen.data()
+        st.web_search = engine is not None
+        if engine:
+            st.search_engine = engine
+        st.save()
+        self._refresh_search()
+
+    def showEvent(self, event) -> None:  # the key may have been changed in Settings meanwhile
+        self._refresh_search()
+        super().showEvent(event)
 
     def _on_status(self, stage: str) -> None:
         self.activity = self.tr("Searching the web…") if stage == "search" else self.tr("Answering…")

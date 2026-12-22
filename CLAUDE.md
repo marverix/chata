@@ -167,8 +167,9 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 
 - The chat window searches itself (`ChatWorker._with_search`) and puts the results in front of the last
   question; it does not rely on the model calling a tool, which small models do badly.
-- This is the only place where the GUI sends user text outside the machine, to the engine chosen in
-  Settings, and only while the "Search the web" toggle is on. Keep it that way and keep it visible.
+- This is the only place where the GUI sends user text outside the machine, to the engine picked in
+  the chat (the globe button next to the message box: off, Wikipedia, LangSearch), and only while one is picked.
+  Settings holds only the LangSearch key; without it the menu offers Wikipedia alone. Keep it that way and keep it visible.
 - Wikipedia is the default (no key, official API, article introductions) but covers encyclopedic
   knowledge only; LangSearch (free API key, no card, 5 requests/s) covers the web. Brave was removed because its
   free plan asks for a credit card, DuckDuckGo because its HTML endpoint answers automated traffic with a

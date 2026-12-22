@@ -13,8 +13,8 @@ class Settings:
     device: str = ""  # OpenVINO device id; empty = pick the strongest
     port: int = 8000
     hf_token: str = ""  # Hugging Face access token, optional
-    web_search: bool = False  # chat toggle, remembered between runs
-    search_engine: str = "wikipedia"  # see chata.websearch.ENGINES
+    web_search: bool = False  # chat choice (off or on with `search_engine`), remembered between runs
+    search_engine: str = "wikipedia"  # picked in the chat; see chata.chat.websearch.ENGINES
     langsearch_api_key: str = ""
 
     @staticmethod

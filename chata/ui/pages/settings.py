@@ -1,15 +1,14 @@
 from huggingface_hub import HfApi
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
-    QButtonGroup, QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QFrame,
+    QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QFrame,
     QVBoxLayout, QWidget,
 )
 
 from chata.ui import language
-from chata.chat import websearch
 from chata.core.settings import Settings
 from chata.ui.kit import theme
-from chata.ui.kit.widgets import Card, chip, muted_label
+from chata.ui.kit.widgets import Card, muted_label
 from chata.ui.workers import Worker
 
 
@@ -41,32 +40,19 @@ class SettingsPage(QWidget):
         lang_card.body.addLayout(lang_row)
         lang_card.body.addStretch(1)
 
-        # Web search
-        self.engines = QButtonGroup(self)
-        engine_row = QHBoxLayout()
-        engine_row.setSpacing(8)
-        for label, value in (("Wikipedia", websearch.WIKIPEDIA), ("LangSearch", websearch.LANGSEARCH)):
-            button = chip(label, settings.search_engine == value)
-            button.setProperty("engine", value)
-            self.engines.addButton(button)
-            engine_row.addWidget(button)
-        engine_row.addStretch(1)
-        self.engines.buttonClicked.connect(self._engine_changed)
+        # Web search: the engine is picked in the chat; here is only the key LangSearch needs
         self.langsearch_key = QLineEdit(settings.langsearch_api_key)
         self.langsearch_key.setEchoMode(QLineEdit.EchoMode.Password)
         self.langsearch_key.setPlaceholderText(self.tr("LangSearch API key"))
-        self.langsearch_key.setEnabled(settings.search_engine == websearch.LANGSEARCH)
         self.langsearch_key.editingFinished.connect(self._langsearch_key_changed)
         search_hint = muted_label(self.tr(
-            "Wikipedia needs no key but covers encyclopedic knowledge only, not news or prices. LangSearch "
-            "searches the whole web: create a free API key at langsearch.com (no card needed). The chat sends "
-            "your message to the chosen engine when \"Search the web\" is on."), wrap=True)
+            "Optional. Wikipedia needs no key but covers encyclopedic knowledge only, not news or prices. "
+            "LangSearch searches the whole web: create a free API key at langsearch.com (no card needed) and "
+            "paste it here. LangSearch then appears in the chat's web search menu, next to the message box."), wrap=True)
         search_card = Card(self.tr("Web search"))
-        search_card.body.addLayout(engine_row)
+        search_card.body.addWidget(search_hint)
         search_card.body.addSpacing(12)
         search_card.body.addWidget(self.langsearch_key)
-        search_card.body.addSpacing(10)
-        search_card.body.addWidget(search_hint)
         search_card.body.addStretch(1)
 
         cols = QHBoxLayout()
@@ -125,11 +111,6 @@ class SettingsPage(QWidget):
         self.settings.language = self.language.currentData()
         self.settings.save()
         self.restart_btn.show()
-
-    def _engine_changed(self, button) -> None:
-        self.settings.search_engine = button.property("engine")
-        self.settings.save()
-        self.langsearch_key.setEnabled(self.settings.search_engine == websearch.LANGSEARCH)
 
     def _remove_token(self) -> None:
         self.token.clear()

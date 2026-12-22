@@ -14,6 +14,11 @@ WIKIPEDIA = "wikipedia"
 LANGSEARCH = "langsearch"
 ENGINES = (WIKIPEDIA, LANGSEARCH)
 
+
+def usable(engine: str, langsearch_key: str) -> bool:
+    """Wikipedia always works; LangSearch needs its API key."""
+    return engine == WIKIPEDIA or (engine == LANGSEARCH and bool(langsearch_key.strip()))
+
 _WIKI_API = "https://{lang}.wikipedia.org/w/api.php"
 _WIKI_PAGE = "https://{lang}.wikipedia.org/wiki/{title}"
 _LANGSEARCH_URL = "https://api.langsearch.com/v1/web-search"

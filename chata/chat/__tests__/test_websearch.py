@@ -113,3 +113,11 @@ def test_model_written_query_is_cleaned():
     assert websearch.clean_query('<think>hmm</think>\n"best python tui libraries"\nextra', "q") == "best python tui libraries"
     assert websearch.clean_query("reasoning only</think>", "fallback question") == "fallback question"
     assert websearch.clean_query("Query: rust vs go", "q") == "rust vs go"
+
+
+def test_langsearch_is_usable_only_with_a_key():
+    assert websearch.usable(websearch.WIKIPEDIA, "")
+    assert not websearch.usable(websearch.LANGSEARCH, "")
+    assert not websearch.usable(websearch.LANGSEARCH, "   ")
+    assert websearch.usable(websearch.LANGSEARCH, "key")
+    assert not websearch.usable("brave", "key")
