@@ -21,7 +21,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
-from chata import paths, reasoning, toolcalls
+from chata import layout, paths, reasoning, toolcalls
 
 KEEPALIVE_S = 10
 QUIET = (reasoning.CONTENT, "")  # queue item meaning "nothing arrived"
@@ -104,18 +104,31 @@ def create_pipeline(model_dir: str, device: str):
     exceed the i915 GPU hang timeout on an iGPU: the driver resets, the pipeline is left broken and
     every later request fails. Chunking avoids that; the prefix cache means the unchanged system
     prompt is not processed again on every turn.
+
+    Vision-language models need `VLMPipeline` (see `layout`); Chata feeds them text only.
     """
     cache = str(paths.kernel_cache_dir())
+    kind = ov.VLMPipeline if layout.is_vlm(Path(model_dir)) else ov.LLMPipeline
     try:
         sc = ov.SchedulerConfig()
         sc.dynamic_split_fuse = True
         sc.max_num_batched_tokens = PREFILL_CHUNK
         sc.enable_prefix_caching = True
         sc.cache_size = KV_CACHE_GB
-        return ov.LLMPipeline(model_dir, device, scheduler_config=sc, CACHE_DIR=cache)
+        return kind(model_dir, device, scheduler_config=sc, CACHE_DIR=cache)
     except Exception as e:  # noqa: BLE001 - any failure here just means "use the plain pipeline"
         log(f"chunked prefill unavailable ({str(e).splitlines()[0][:120]}); using the plain pipeline")
-        return ov.LLMPipeline(model_dir, device, CACHE_DIR=cache)
+        return kind(model_dir, device, CACHE_DIR=cache)
+
+
+def run(pipe, history, cfg, streamer=None):
+    """`pipe.generate` for either pipeline kind; VLMPipeline's overloads want keyword arguments."""
+    if isinstance(pipe, ov.VLMPipeline):
+        kwargs = {"generation_config": cfg}
+        if streamer is not None:
+            kwargs["streamer"] = streamer
+        return pipe.generate(history, **kwargs)
+    return pipe.generate(history, cfg, streamer)
 
 
 def opens_thinking(pipe, history) -> bool:
@@ -173,7 +186,7 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
             try:
                 if on_start:
                     on_start(opens_thinking(pipe, history))
-                return pipe.generate(history, cfg, streamer), cfg.max_new_tokens
+                return run(pipe, history, cfg, streamer), cfg.max_new_tokens
             except Exception as e:
                 message = str(e)
                 log(f"generation failed: {first_line(message)}")

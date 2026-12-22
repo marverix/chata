@@ -52,6 +52,7 @@ Modules:
 | `hardware.py` | Detect CPU vendor, RAM, OpenVINO devices, memory bandwidth. Intel-only gate (`is_intel`, `is_supported_os`) |
 | `estimate.py` | Capacity model: what fits, expected tokens/s, `comfortable_max_params` |
 | `hf.py` | Hugging Face search (OpenVINO org by default), name parsing, filters/sorts |
+| `layout.py` | Text model (`openvino_model.xml`, `LLMPipeline`) vs vision-language model (`openvino_language_model.xml`, `VLMPipeline`) |
 | `downloader.py` | Cache layout, manifest, size/hash verification, repair, delete |
 | `toolcalls.py` | Parse model-written tool calls into OpenAI `tool_calls` |
 | `websearch.py` | Chat web search: Wikipedia (no key) or LangSearch API; builds the prompt with results |
@@ -80,6 +81,12 @@ Modules:
   GPU resets, OpenCL reports `CL_OUT_OF_RESOURCES` / `clWaitForEvents -14`, and the pipeline stays
   broken. `server.load_pipeline` uses chunked prefill (`dynamic_split_fuse`) plus a prefix cache,
   and `generate` reloads the pipeline after any failure.
+- **Vision-language models (Qwen3.5, Qwen3-VL, Gemma 3/4 ...) need `VLMPipeline`.** The Hub files them under
+  `image-text-to-text` and they have no `openvino_model.xml`; `LLMPipeline` loads them but fails on the first
+  request (`Port for tensor name input_ids was not found`). `server.create_pipeline` picks the class from
+  `layout.is_vlm`, `server.run` hides that its `generate` wants keyword arguments, and `hf.search` queries
+  both pipeline tags. Chata feeds them text only. Checked on Qwen3.5-0.8B (CPU) and Qwen3.5-4B-int4 (iGPU:
+  chat, tools, reasoning, 6k-token prompt without a GPU reset); other families are untested.
 - **Errors must reach the client.** A generation exception becomes an SSE `error` event (or HTTP 500),
   never an empty reply: opencode reports an empty reply as "Response remained empty after two
   continuations", which hides the real cause.
@@ -182,6 +189,7 @@ Modules:
 
 ## Known gaps
 
+- Vision-language models run text only: no image input in the chat or the API.
 - Conversion of non-OpenVINO models (optimum-intel export) is not implemented; only ready
   `OpenVINO/*` and compatible repos can be downloaded.
 - Resume after a cancelled download is not verified.

@@ -38,23 +38,43 @@ SERVER_SORTS = ("downloads", "likes", "trending_score", "created_at", "last_modi
 PARAM_STEPS = (0.5, 1.0, 2.0, 3.0, 4.0, 7.0, 8.0, 14.0, 32.0, 70.0)  # billions, for the filter choices
 
 
+# Text models, plus vision-language models: Chata runs those too (text only, see `layout`), and the Hub
+# files e.g. Qwen3.5 under image-text-to-text, so a single tag would hide them.
+PIPELINE_TAGS = ("text-generation", "image-text-to-text")
+# sort key -> (name in `expand=`, attribute on the returned ModelInfo)
+_SORT_FIELDS = {"downloads": ("downloads", "downloads"), "likes": ("likes", "likes"),
+                "trending_score": ("trendingScore", "trending_score"),
+                "created_at": ("createdAt", "created_at"), "last_modified": ("lastModified", "last_modified")}
+
+
 def search(query: str, limit: int = 300, token: str | None = None, official_only: bool = True,
            sort: str = "downloads") -> list[ModelHit]:
-    """OpenVINO text models. `official_only` restricts them to the OpenVINO/ organisation."""
-    models = HfApi(token=token or None).list_models(
-        search=query or None,
-        filter="openvino",
-        pipeline_tag="text-generation",
-        author=OFFICIAL_AUTHOR if official_only else None,
-        sort=sort if sort in SERVER_SORTS else "downloads",
-        limit=limit,
-        expand=["downloads", "likes"],
-    )
-    hits = []
-    for m in models:
-        params, quant = parse_name(m.id)
-        hits.append(ModelHit(m.id, m.downloads or 0, m.likes or 0, params, quant))
-    return hits
+    """OpenVINO text and vision-language models. `official_only` restricts them to the OpenVINO/ organisation."""
+    sort = sort if sort in SERVER_SORTS else "downloads"
+    field, attr = _SORT_FIELDS[sort]
+    api = HfApi(token=token or None)
+    found = []  # (sort value, hit)
+    seen = set()
+    for tag in PIPELINE_TAGS:
+        models = api.list_models(
+            search=query or None,
+            filter="openvino",
+            pipeline_tag=tag,
+            author=OFFICIAL_AUTHOR if official_only else None,
+            sort=sort,
+            limit=limit,
+            expand=sorted({"downloads", "likes", field}),
+        )
+        for m in models:
+            if m.id in seen:
+                continue
+            seen.add(m.id)
+            params, quant = parse_name(m.id)
+            value = getattr(m, attr, None)
+            found.append((value, ModelHit(m.id, m.downloads or 0, m.likes or 0, params, quant)))
+    # Each tag came back sorted; merge them by the same key (newest / most downloaded first).
+    found.sort(key=lambda t: (t[0] is not None, t[0]), reverse=True)
+    return [hit for _, hit in found[:limit]]
 
 
 def exact_size_gb(repo_id: str, token: str | None = None) -> float:

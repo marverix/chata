@@ -11,6 +11,7 @@ uv sync
 uv run chata
 ```
 Models are cached in the per-user cache dir (`~/.cache/chata/models` on Linux).
+The model search lists OpenVINO text models and vision-language models such as Qwen3.5 (used for text only).
 Settings and chat sessions live in the per-user config and data dirs.
 
 ## Download

@@ -39,3 +39,12 @@ def test_cancel_kills_the_child_quickly(monkeypatch):
     with pytest.raises(downloader.Cancelled):
         downloader.fetch("a/b", lambda d, t: None, cancel=cancel)
     assert time.time() - start < 5
+
+
+def test_vision_language_layout_counts_as_installed(tmp_path, monkeypatch):
+    from chata import downloader
+
+    monkeypatch.setattr(downloader, "status", lambda p: downloader.Status.READY)
+    assert not downloader.is_ready(tmp_path)
+    (tmp_path / "openvino_language_model.xml").write_text("x")
+    assert downloader.is_ready(tmp_path)

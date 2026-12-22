@@ -18,7 +18,7 @@ from pathlib import Path
 from huggingface_hub import HfApi, snapshot_download
 from tqdm.auto import tqdm
 
-from chata import launch
+from chata import launch, layout
 from chata.paths import models_dir
 
 ProgressFn = Callable[[int, int], None]  # (bytes done, bytes total)
@@ -86,7 +86,7 @@ def status(path: Path) -> Status:
 
 
 def is_ready(path: Path) -> bool:
-    return status(path) == Status.READY and (path / "openvino_model.xml").exists()
+    return status(path) == Status.READY and layout.has_weights(path)
 
 
 def _dir_size(path: Path) -> int:
@@ -192,8 +192,8 @@ def download(repo_id: str, progress: ProgressFn, stage: StageFn = lambda _s: Non
     bad = [f.path for f in files if not _file_ok(path / f.path, f, False, lambda _n: None)]
     if bad:
         raise RuntimeError(f"Incomplete download, bad files: {', '.join(bad)}")
-    if not (path / "openvino_model.xml").exists():
-        raise RuntimeError(f"{repo_id} is not in OpenVINO format (openvino_model.xml missing)")
+    if not layout.has_weights(path):
+        raise RuntimeError(f"{repo_id} is not in OpenVINO format ({layout.TEXT_WEIGHTS} missing)")
     _write_manifest(path, repo_id, info.sha or "", files)
     return path
 
