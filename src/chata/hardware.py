@@ -81,18 +81,59 @@ def _openvino_devices() -> tuple[AccelDevice, ...]:
         return ()
 
 
-def detect() -> HardwareInfo:
-    import cpuinfo
+def parse_proc_cpuinfo(text: str) -> tuple[str, str]:
+    """(brand, vendor) from the text of /proc/cpuinfo (first processor block)."""
+    brand = vendor = ""
+    for line in text.splitlines():
+        key, _, value = line.partition(":")
+        key, value = key.strip(), value.strip()
+        if key == "model name" and not brand:
+            brand = value
+        elif key == "vendor_id" and not vendor:
+            vendor = value
+        if brand and vendor:
+            break
+    return brand, vendor
 
-    info = cpuinfo.get_cpu_info()
+
+def cpu_identity() -> tuple[str, str]:
+    """(brand, vendor) read straight from the OS.
+
+    Deliberately not `py-cpuinfo`: it starts `sys.executable` as a child and uses `multiprocessing`, and
+    in a frozen build `sys.executable` is Chata itself, so every "child" opened a new window that ran
+    detection again (a fork bomb). Nothing here may start a process.
+    """
+    try:
+        if platform.system() == "Linux":
+            with open("/proc/cpuinfo", encoding="utf-8", errors="replace") as f:
+                return parse_proc_cpuinfo(f.read())
+        if platform.system() == "Windows":
+            import winreg
+
+            with winreg.OpenKey(
+                winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"
+            ) as key:
+                brand = winreg.QueryValueEx(key, "ProcessorNameString")[0]
+                vendor = winreg.QueryValueEx(key, "VendorIdentifier")[0]
+                return str(brand).strip(), str(vendor).strip()
+    except (OSError, ImportError):
+        pass
+    return platform.processor(), ""
+
+
+def detect() -> HardwareInfo:
+    brand, vendor = cpu_identity()
     vm = psutil.virtual_memory()
     return HardwareInfo(
         os_name=platform.system(),
-        cpu_name=info.get("brand_raw") or platform.processor() or "unknown",
-        vendor=info.get("vendor_id_raw") or "",
+        cpu_name=brand or platform.processor() or "unknown",
+        vendor=vendor,
         cores=psutil.cpu_count(logical=False) or psutil.cpu_count() or 1,
         ram_total_gb=vm.total / GB,
         ram_available_gb=vm.available / GB,
         bandwidth_gbs=measure_bandwidth_gbs(),
         devices=_openvino_devices(),
     )
+
+if __name__ == "__main__":  # smoke test of a frozen build: `chata --chata-module chata.hardware`
+    print(detect())

@@ -105,6 +105,9 @@ jobs:
             grep -q "usage" help.txt || { cat help.txt; exit 1; }
           done
           "$exe" --chata-module chata.ui.markdown
+          # Hardware detection once forked the app endlessly in a frozen build; it must finish on its own.
+          timeout 120 "$exe" --chata-module chata.hardware > hw.txt 2>&1 || { cat hw.txt; exit 1; }
+          grep -q "HardwareInfo" hw.txt || { cat hw.txt; exit 1; }
 
       - name: Archive (Linux)
         if: runner.os == 'Linux'

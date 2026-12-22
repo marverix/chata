@@ -91,6 +91,11 @@ Modules:
   Liquid LFM pythonic. A new model family with a new syntax means a new parser plus a test.
 - **`hf` API quirks**: `expand=usedStorage` is rejected, so model size is parsed from the repo
   name; the `?` size shown in the UI means the name has no `NB` marker.
+- **Nothing in the GUI process may start `sys.executable` or use `multiprocessing`**, except through
+  `launch.command`. In a frozen build `sys.executable` is Chata itself, so such a child opens a new
+  window and repeats the work: `py-cpuinfo` did exactly this in hardware detection and the app forked
+  endlessly ("Checking hardware..." windows, `killall` useless). That is why `hardware.cpu_identity`
+  reads `/proc/cpuinfo` / the registry itself. The workflow smoke test runs `chata.hardware` frozen.
 - **Don't use `pkill -f chata.server`** in a shell that itself has "chata" in its command line.
   Kill by PID. SIGTERM does not stop a server mid-generation (uvicorn waits); use SIGKILL.
 
