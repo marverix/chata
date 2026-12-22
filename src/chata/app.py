@@ -9,6 +9,7 @@ from chata import APP_DISPLAY_NAME, estimate, hardware, language
 from chata import launch
 from chata import server_manager as sm
 from chata.settings import Settings
+from chata.ui import theme
 from chata.ui.icons import app_icon
 from chata.ui.main_window import MainWindow
 from chata.ui.workers import Worker
@@ -119,6 +120,7 @@ def run() -> int:
     app.setQuitOnLastWindowClosed(False)
     settings = Settings.load()
     language.install(app, settings.language)
+    theme.install(app)
     app.setWindowIcon(app_icon())
     signal.signal(signal.SIGINT, signal.SIG_DFL)  # let Ctrl+C in the terminal quit the app
     launcher = Launcher(app, settings)  # noqa: F841  (keeps the objects alive)

@@ -3,7 +3,7 @@
 # and a one-file build would unpack its (very large) OpenVINO libraries again for every one of them.
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
-datas, binaries, hiddenimports = [("../src/chata/i18n", "chata/i18n")], [], []
+datas, binaries, hiddenimports = [("../src/chata/i18n", "chata/i18n"), ("../src/chata/assets", "chata/assets")], [], []
 for package in ("openvino", "openvino_genai", "openvino_tokenizers"):
     pkg_datas, pkg_binaries, pkg_hidden = collect_all(package)
     datas += pkg_datas

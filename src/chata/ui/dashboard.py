@@ -1,4 +1,6 @@
-from PySide6.QtCore import Signal
+import html
+
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
 )
@@ -7,6 +9,7 @@ from chata import downloader, estimate
 from chata import server_manager as sm
 from chata.hardware import HardwareInfo
 from chata.settings import Settings
+from chata.ui import theme
 
 
 class DashboardPage(QWidget):
@@ -18,6 +21,7 @@ class DashboardPage(QWidget):
 
         hw_box = QGroupBox(self.tr("Your computer"))
         form = QFormLayout(hw_box)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         form.addRow(self.tr("Processor"), QLabel(f"{hw.cpu_name} ({hw.cores} cores)"))
         form.addRow(self.tr("Memory"), QLabel(self.tr("%1 GB (%2 GB free)").replace("%1", f"{hw.ram_total_gb:.0f}").replace("%2", f"{hw.ram_available_gb:.0f}")))
         form.addRow(self.tr("Memory bandwidth"), QLabel(f"~{hw.bandwidth_gbs:.0f} GB/s"))
@@ -37,6 +41,7 @@ class DashboardPage(QWidget):
         srv_box = QGroupBox(self.tr("Server"))
         row = QHBoxLayout(srv_box)
         self.status = QLabel()
+        self.status.setTextFormat(Qt.TextFormat.RichText)
         self.toggle = QPushButton()
         self.toggle.clicked.connect(self._toggle)
         row.addWidget(self.status, 1)
@@ -89,10 +94,12 @@ class DashboardPage(QWidget):
             sm.FAILED: self.tr("Failed"), sm.STOPPED: self.tr("Stopped"),
         }
         model = self.settings.active_model or self.tr("no model selected")
-        text = f"● {names[self.manager.state]} — {model}"
+        color = {sm.RUNNING: theme.OK, sm.STARTING: theme.WARN, sm.FAILED: theme.BAD}.get(self.manager.state, theme.MUTED)
+        text = f'<span style="color:{color}">&#9679;</span>&nbsp; {html.escape(names[self.manager.state])} — {html.escape(model)}'
         if self.manager.state == sm.RUNNING:
-            text += f" — {self.manager.base_url}"
+            text += f" — {html.escape(self.manager.base_url)}"
         self.status.setText(text)
         busy = self.manager.state in (sm.RUNNING, sm.STARTING)
+        theme.set_primary(self.toggle, not busy)
         self.toggle.setText(self.tr("Stop server") if busy else self.tr("Start server"))
         self.log.setText(self.manager.last_output[-600:] if self.manager.state == sm.FAILED else "")

@@ -62,6 +62,9 @@ Modules:
 | `sessions.py` | SQLite chat sessions |
 | `settings.py` | JSON settings (HF token, language, port, search engine and key...) |
 | `language.py` | Discover and install Qt translators |
+| `ui/theme.py` | The "Paper" look: colors, bundled Nunito font, the big QSS, `set_primary(button, bool)` |
+| `ui/icons.py` | Own line icons, the logo mark with its status lamp (`StatusMark`), tray/window icon (`app_icon(state)`) |
+| `ui/nav.py` | `NavStack`: icon rail on the left, page title, stacked pages, footer status line |
 
 ## Rules that came from real bugs
 
@@ -112,6 +115,20 @@ Modules:
   reads `/proc/cpuinfo` / the registry itself. The workflow smoke test runs `chata.hardware` frozen.
 - **Don't use `pkill -f chata.server`** in a shell that itself has "chata" in its command line.
   Kill by PID. SIGTERM does not stop a server mid-generation (uvicorn waits); use SIGKILL.
+
+## Look and feel (GUI)
+
+- Colors and QSS live in `ui/theme.py`; do not hard-code colors in pages, import them from `theme`.
+- **Only font weights 400 and 700 work.** Qt maps 600 to ExtraLight, and the variable Nunito rendered 700 too
+  light, so `assets/fonts/` holds static Regular/Bold instances (OFL, license file included). New assets
+  must be listed in `packaging/chata.spec` `datas`.
+- QSS cannot set the weight of `QGroupBox::title`: `QGroupBox{font-weight:700}` and reset the children.
+- QSS images (check mark, chevron) are rendered to PNG in `paths.ui_cache_dir()` at startup.
+- The logo mark is the server status: empty ring = stopped, green glow = running, amber pulse = starting,
+  red = failed. The same mark is the window and tray icon. `MainWindow.tabs` is a `NavStack` (name kept).
+- Qt rich text has no rounded corners, so the user's chat message is a tinted table block (`markdown.user_bubble`).
+- `lupdate` does not see `self.tr()` inside f-strings; put the call in a variable first.
+- GUI changes were checked with offscreen screenshots only, not on a real desktop, HiDPI or Windows.
 
 ## Reasoning and Markdown in the chat
 

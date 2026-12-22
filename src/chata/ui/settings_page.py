@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
 
 from chata import language, websearch
 from chata.settings import Settings
+from chata.ui import theme
 from chata.ui.workers import Worker
 
 
@@ -38,6 +39,7 @@ class SettingsPage(QWidget):
 
         self.save_btn = QPushButton(self.tr("Save"))
         self.save_btn.clicked.connect(self.save)
+        theme.set_primary(self.save_btn, True)
         self.status = QLabel()
         self.status.setWordWrap(True)
         buttons = QHBoxLayout()

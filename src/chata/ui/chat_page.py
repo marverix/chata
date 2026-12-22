@@ -13,7 +13,7 @@ from chata import server_manager as sm
 from chata import reasoning, websearch
 from chata.sessions import SessionStore
 from chata.settings import Settings
-from chata.ui import markdown
+from chata.ui import markdown, theme
 
 
 class ChatWorker(QThread):
@@ -114,15 +114,18 @@ class ChatPage(QWidget):
         self.found: list = []
 
         self.banner = QFrame()
-        self.banner.setFrameShape(QFrame.Shape.StyledPanel)
+        self.banner.setObjectName("Banner")
         brow = QHBoxLayout(self.banner)
         self.banner_label = QLabel(self.tr("The server is not running."))
         self.banner_btn = QPushButton(self.tr("Start server"))
         self.banner_btn.clicked.connect(start_server)
+        theme.set_primary(self.banner_btn, True)
         brow.addWidget(self.banner_label, 1)
         brow.addWidget(self.banner_btn)
 
         self.sessions = QListWidget()
+        self.sessions.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.sessions.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.sessions.currentItemChanged.connect(self._session_picked)
         new_btn = QPushButton(self.tr("New chat"))
         new_btn.clicked.connect(self.new_session)
@@ -148,6 +151,7 @@ class ChatPage(QWidget):
         self.input.submitted.connect(self.send)
         self.send_btn = QPushButton(self.tr("Send"))
         self.send_btn.clicked.connect(self.send)
+        theme.set_primary(self.send_btn, True)
         irow = QHBoxLayout()
         irow.addWidget(self.input, 1)
         buttons = QVBoxLayout()
@@ -205,25 +209,23 @@ class ChatPage(QWidget):
         if self.session_id is None:
             self.transcript.clear()
             return
-        you, bot = self.tr("You"), self.tr("Chata")
         parts = []
         for i, m in enumerate(self.store.messages(self.session_id)):
             if m.role == "user":
-                parts.append(f"<p><b>{you}</b></p>{markdown.plain(m.content)}")
+                parts.append(markdown.user_bubble(m.content))
                 continue
             thinking, answer = reasoning.split_stored(m.content)
             key = f"{self.session_id}:{i}"
-            parts.append(f"<p><b>{bot}</b></p>{self._reply_html(key, thinking, answer, live=False)}")
+            parts.append(self._reply_html(key, thinking, answer, live=False))
         if self.worker and self.worker.isRunning():
-            body = self._reply_html("live", self.thinking, self.reply or self.activity, live=True)
-            parts.append(f"<p><b>{bot}</b></p>{body}<p>▍</p>")
+            parts.append(self._reply_html("live", self.thinking, self.reply or self.activity, live=True) + "<p>▍</p>")
         if self.notice:
-            parts.append(f"<p>ⓘ {html.escape(self.notice)}</p>")
+            parts.append(f'<p style="color: {markdown.MUTED}">ⓘ {html.escape(self.notice)}</p>')
         if self.error:
-            parts.append(f"<p>⚠ {html.escape(self.error)}</p>")
+            parts.append(f'<p style="color: {theme.BAD}">⚠ {html.escape(self.error)}</p>')
         bar = self.transcript.verticalScrollBar()
         position = bar.value()
-        self.transcript.setHtml("<hr/>".join(parts))
+        self.transcript.setHtml("".join(parts))
         bar.setValue(position if keep_scroll else bar.maximum())
 
     def _reply_html(self, key: str, thinking: str, answer: str, live: bool) -> str:

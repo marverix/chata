@@ -12,11 +12,12 @@ from chata.downloader import Status
 from chata.estimate import Verdict
 from chata.hardware import HardwareInfo
 from chata.settings import Settings
+from chata.ui import theme
 from chata.ui.workers import Worker
 
 COL_MODEL, COL_SIZE, COL_FIT, COL_SPEED, COL_DOWNLOADS = range(5)
 CLIENT_SORTS = ("params_desc", "params_asc")  # orderings the Hub cannot do for us
-VERDICT_COLORS = {Verdict.COMFORTABLE: "#2ea043", Verdict.TIGHT: "#d29922", Verdict.TOO_LARGE: "#da3633"}
+VERDICT_COLORS = {Verdict.COMFORTABLE: theme.OK, Verdict.TIGHT: theme.WARN, Verdict.TOO_LARGE: theme.BAD}
 
 
 class ModelsPage(QWidget):
@@ -97,6 +98,7 @@ class ModelsPage(QWidget):
         self.table.itemSelectionChanged.connect(self._selection_changed)
 
         self.download_btn = QPushButton(self.tr("Download and use"))
+        theme.set_primary(self.download_btn, True)
         self.download_btn.setEnabled(False)
         self.download_btn.clicked.connect(self.download)
         self.progress = QProgressBar()
@@ -316,7 +318,7 @@ class ModelsPage(QWidget):
             for col, text in enumerate(cells):
                 item = QTableWidgetItem(text)
                 if col == 2:
-                    item.setForeground(QColor("#2ea043" if ready else "#da3633"))
+                    item.setForeground(QColor(theme.OK if ready else theme.BAD))
                 self.library.setItem(row, col, item)
         self._library_selection()
 

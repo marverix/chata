@@ -4,7 +4,8 @@ import re
 
 from PySide6.QtGui import QTextDocument
 
-MUTED = "#8a8a8a"
+MUTED = "#6B6E73"  # 4.9:1 on the page background
+BUBBLE = "#F1F0EA"
 
 
 def to_html(markdown: str) -> str:
@@ -29,9 +30,17 @@ def streaming_html(text: str) -> str:
     return (to_html(done) if done else "") + (plain(partial) if partial else "")
 
 
-def plain(text: str) -> str:
+def plain(text: str, margin: int | None = None) -> str:
     """User text is shown as typed (no Markdown), with its line breaks."""
-    return f'<p style="white-space: pre-wrap; margin-top: 0;">{html.escape(text)}</p>'
+    spacing = "margin-top: 0;" if margin is None else f"margin: {margin}px;"
+    return f'<p style="white-space: pre-wrap; {spacing}">{html.escape(text)}</p>'
+
+
+def user_bubble(text: str) -> str:
+    """The user's message as a tinted block set in from the left. Qt rich text has no rounded corners."""
+    return (f'<table width="100%" cellspacing="0" cellpadding="0"><tr><td width="25%"></td>'
+            f'<td bgcolor="{BUBBLE}" style="padding: 8px 14px;">{plain(text, margin=0)}</td></tr></table>'
+            f'<p style="margin: 0;"></p>')
 
 
 def thinking_block(key: str, thinking: str, label: str, expanded: bool, live: bool = False) -> str:

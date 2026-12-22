@@ -25,3 +25,8 @@ def config_dir() -> Path:
 def kernel_cache_dir() -> Path:
     """Compiled GPU kernels; without it every server start spends over a minute recompiling them."""
     return _ensure(Path(user_cache_dir(APP_NAME)) / "openvino-kernels")
+
+
+def ui_cache_dir() -> Path:
+    """Small images the style sheet refers to by file name (checkmark, arrow); rendered at every start."""
+    return _ensure(Path(user_cache_dir(APP_NAME)) / "ui")

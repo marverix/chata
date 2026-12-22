@@ -1,31 +1,163 @@
-from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap, QPolygonF
+"""Line icons, the Chata mark with its status light, and the app/tray icon.
+
+Every icon is a stroked outline on a 24x24 grid, no fills; the one exception is the little window of the
+mark, which is a lamp: lit in the colour of the server state (green running, pulsing amber starting, red
+failed) and an empty ring when the server is stopped.
+"""
+from pathlib import Path
+
+from PySide6.QtCore import QByteArray, QPointF, QRectF, QSize, Qt, QVariantAnimation
+from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPen, QPixmap, QRadialGradient
+from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import QAbstractButton
 
 from chata import server_manager as sm
+from chata.ui import theme
 
-STATE_COLORS = {
-    sm.RUNNING: "#2ea043",
-    sm.STARTING: "#d29922",
-    sm.FAILED: "#da3633",
-    sm.STOPPED: "#8b949e",
+PATHS = {
+    "home": '<rect x="5" y="5" width="14" height="14" rx="3.5"/><rect x="9.5" y="9.5" width="5" height="5" rx="1.2"/>'
+            '<path d="M9 2.5v2.5M15 2.5v2.5M9 19v2.5M15 19v2.5M2.5 9H5M2.5 15H5M19 9h2.5M19 15h2.5"/>',
+    "models": '<path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>',
+    "chat": '<path d="M6 4.5h12A2.5 2.5 0 0 1 20.5 7v8a2.5 2.5 0 0 1-2.5 2.5h-6l-4.5 3.5v-3.5H6A2.5 2.5 0 0 1 3.5 15V7A2.5 2.5 0 0 1 6 4.5Z"/>'
+            '<path d="M8 9.5h8M8 13h5"/>',
+    "settings": '<path d="M3.5 7h9M18.5 7h2M3.5 17h2M11.5 17h9"/><circle cx="15.5" cy="7" r="3"/><circle cx="8.5" cy="17" r="3"/>',
+    "chevron": '<path d="m6 9 6 6 6-6"/>',
+    "check": '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
 }
+# The outline of the mark (a house-shaped tag); the window in the middle is drawn separately.
+MARK = ('<path d="M12 3.2c.6 0 1.1.2 1.5.6l5 5c.4.4.6.9.6 1.5V16a3.5 3.5 0 0 1-3.5 3.5H8.4A3.5 3.5 0 0 1 5 16'
+        'v-5.7c0-.6.2-1.1.6-1.5l5-5c.4-.4.9-.6 1.4-.6Z"/>')
+LAMP_R = 2.2
+STATE_COLORS = {sm.RUNNING: theme.OK, sm.STARTING: theme.WARN, sm.FAILED: theme.BAD}
+
+
+def _svg(body: str, color: str, width: float = 1.75) -> QSvgRenderer:
+    doc = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" '
+           f'stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round">{body}</svg>')
+    return QSvgRenderer(QByteArray(doc.encode()))
+
+
+def pixmap(name: str, color: str, size: int, scale: float = 2.0) -> QPixmap:
+    pm = QPixmap(int(size * scale), int(size * scale))
+    pm.setDevicePixelRatio(scale)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    _svg(PATHS[name], color).render(p, QRectF(0, 0, size, size))
+    p.end()
+    return pm
+
+
+def line_icon(name: str, color: str = theme.MUTED, active: str = theme.INK) -> QIcon:
+    """Muted while idle, ink when hovered or when its (checkable) button is on."""
+    icon = QIcon()
+    for mode, state, tint in (
+        (QIcon.Mode.Normal, QIcon.State.Off, color), (QIcon.Mode.Active, QIcon.State.Off, active),
+        (QIcon.Mode.Normal, QIcon.State.On, active), (QIcon.Mode.Active, QIcon.State.On, active),
+    ):
+        icon.addPixmap(pixmap(name, tint, 24), mode, state)
+    return icon
+
+
+def write_style_images(folder: Path) -> dict[str, str]:
+    """PNG files for the style sheet (`image: url(...)`); returns name -> forward-slash path."""
+    out = {}
+    for name, color in (("chevron", theme.MUTED), ("check", theme.BG)):
+        path = folder / f"{name}.png"
+        pixmap(name, color, 16, 2.0).save(str(path), "PNG")
+        out[name] = path.as_posix()
+    return out
+
+
+def paint_mark(p: QPainter, rect: QRectF, state: str, ink: str = theme.INK, pulse: float = 1.0) -> None:
+    """The mark with its lamp. `pulse` (0..1) dims the lamp while the server is starting."""
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    _svg(MARK, ink).render(p, rect)
+    scale = rect.width() / 24
+    centre = QPointF(rect.x() + 12 * scale, rect.y() + 12 * scale)
+    color = STATE_COLORS.get(state)
+    if color is None:  # stopped: an empty window
+        p.setPen(QPen(QColor(ink), 1.75 * scale))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(centre, LAMP_R * scale, LAMP_R * scale)
+    else:
+        lit = QColor(color)
+        glow = QRadialGradient(centre, 9 * scale)
+        for stop, alpha in ((0.0, 0.62), (0.3, 0.34), (1.0, 0.0)):
+            c = QColor(lit)
+            c.setAlphaF(alpha * pulse)
+            glow.setColorAt(stop, c)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QBrush(glow))
+        p.drawEllipse(centre, 9 * scale, 9 * scale)
+        lamp = QColor(lit)
+        lamp.setAlphaF(0.35 + 0.65 * pulse)
+        p.setPen(QPen(lamp, 1.75 * scale))
+        p.setBrush(lamp)
+        p.drawEllipse(centre, LAMP_R * scale, LAMP_R * scale)
+    p.restore()
 
 
 def app_icon(state: str = sm.STOPPED) -> QIcon:
-    """A little hut (chata) with a state dot: green running, amber starting, red failed, grey stopped."""
-    pm = QPixmap(64, 64)
-    pm.fill(Qt.GlobalColor.transparent)
-    p = QPainter(pm)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor("#c9803a"))
-    p.drawPolygon(QPolygonF([QPointF(32, 6), QPointF(60, 30), QPointF(4, 30)]))  # roof
-    p.setBrush(QColor("#8a5a2b"))
-    p.drawRect(12, 30, 40, 26)  # walls
-    p.setBrush(QColor("#f2d9a8"))
-    p.drawRect(28, 38, 10, 18)  # door
-    p.setBrush(QColor(STATE_COLORS.get(state, STATE_COLORS[sm.STOPPED])))
-    p.setPen(QColor("white"))
-    p.drawEllipse(40, 40, 20, 20)  # state dot
-    p.end()
-    return QIcon(pm)
+    """Window and tray icon: the mark on a light tile (readable on dark and light panels alike)."""
+    icon = QIcon()
+    for size in (24, 32, 48, 64, 128):
+        pm = QPixmap(size, size)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        tile = QRectF(0.5, 0.5, size - 1, size - 1)
+        p.setPen(QPen(QColor(theme.LINE), 1))
+        p.setBrush(QColor(theme.BG))
+        p.drawRoundedRect(tile, size * 0.24, size * 0.24)
+        inset = size * 0.12
+        paint_mark(p, QRectF(inset, inset, size - 2 * inset, size - 2 * inset), state)
+        p.end()
+        icon.addPixmap(pm)
+    return icon
+
+
+class StatusMark(QAbstractButton):
+    """The mark as a button; its window shows the server state, pulsing while the server starts."""
+
+    SIZE = 30
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("Logo")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFixedSize(QSize(44, 44))
+        self.state, self._pulse, self._keyboard_focus = sm.STOPPED, 1.0, False
+        self._anim = QVariantAnimation(self, startValue=0.0, endValue=0.0, duration=1400)
+        self._anim.setKeyValueAt(0.5, 1.0)  # lit at the middle, dim at both ends: a smooth pulse
+        self._anim.setLoopCount(-1)
+        self._anim.valueChanged.connect(self._tick)
+
+    def focusInEvent(self, event) -> None:
+        # A ring only for keyboard users; a mouse click would leave it stuck on the logo.
+        self._keyboard_focus = event.reason() in (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason)
+        super().focusInEvent(event)
+
+    def set_state(self, state: str) -> None:
+        self.state = state
+        self._pulse = 1.0
+        if state == sm.STARTING:
+            self._anim.start()
+        else:
+            self._anim.stop()
+        self.update()
+
+    def _tick(self, value) -> None:
+        self._pulse = 0.25 + 0.75 * float(value)
+        self.update()
+
+    def paintEvent(self, _event) -> None:
+        p = QPainter(self)
+        side = self.SIZE
+        paint_mark(p, QRectF((self.width() - side) / 2, (self.height() - side) / 2, side, side), self.state,
+                   pulse=self._pulse)
+        if self.hasFocus() and self._keyboard_focus:
+            p.setPen(QPen(QColor(theme.INK), 1.5))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(QRectF(1, 1, self.width() - 2, self.height() - 2), 14, 14)
+        p.end()
