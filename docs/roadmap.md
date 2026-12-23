@@ -6,10 +6,24 @@ implemented yet.
 The main theme is giving the model **tools**, with your permission, so that it can work with files and the web. A
 request such as "turn this file into a Word document" should just work.
 
-## First: find out what small models can handle
+## First: find out what small models can handle (done)
 
-So far tool use has only been checked with web search and a single search engine. Before building on it, try a few
-models with four or five fake tools and a set of typical requests. The result decides how much freedom a model gets.
+`scripts/tool_eval.py` gives a model five fake tools (list, search and read files, save a Word document, search the web)
+and 12 requests in English and Polish. One run per request on an Intel Iris Xe; the files are tiny.
+
+| Model | Without a system instruction | With one |
+|---|---|---|
+| LFM3 1.7B | 11/12 | 11/12 |
+| Qwen3.5 4B | 11/12 | 11/12 |
+| Gemma 4 E2B | 7/12 | 6/12 |
+
+- LFM3 and Qwen3.5 handle five tools, including tasks of several steps.
+- Gemma 4 E2B often asks for a path or for the content instead of using a tool. Larger Gemma models are untested.
+- **Text in a file can take over the model.** LFM3 and Qwen3.5 searched the web for what a file told them to, with and
+  without an instruction not to; Gemma did so in some runs. A system instruction is not a protection.
+
+So the app, not the model, has to guard the tools: once a conversation has read a file, anything that goes to the
+network needs a confirmation that shows exactly what will be sent. Saving a file needs a confirmation too.
 
 ## 0. Before the first release
 
