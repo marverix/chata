@@ -1,0 +1,71 @@
+name: Build and Test
+
+# Runs on pull requests and is reused by the release workflow, so a release is always built from
+# code that passed exactly the same checks.
+on:
+  pull_request:
+    branches: [master]
+
+  workflow_call:
+    outputs:
+      matrix:
+        description: "The platforms that were tested"
+        value: ${{ jobs.matrix.outputs.matrix }}
+
+permissions:
+  contents: read
+
+jobs:
+  # The list of platforms lives in a job: `inputs` (and their defaults) are empty on pull requests.
+  matrix:
+    name: Platforms
+    runs-on: ubuntu-slim
+    outputs:
+      matrix: ${{ steps.set.outputs.matrix }}
+    steps:
+      - id: set
+        run: |
+          {
+            echo 'matrix<<END'
+            echo '[
+            {"os":"ubuntu-26.04","target":"linux-x86_64"},
+            {"os":"windows-2025","target":"windows-x86_64"},
+            {"os":"ubuntu-26.04-arm","target":"linux-aarch64"},
+            {"os":"xcode-27","target":"macos-arm64"}
+          ]'
+            echo 'END'
+          } >> "$GITHUB_OUTPUT"
+
+  build-and-test:
+    needs: matrix
+    name: Build and test (${{ matrix.os }})
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.matrix.outputs.matrix) }}
+
+    runs-on: ${{ matrix.os }}
+
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      # PySide6 needs these shared libraries just to be imported, even without a display.
+      - name: Install Qt runtime libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgl1 libegl1 libxkbcommon0 libdbus-1-3 libfontconfig1 libglib2.0-0
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Build the package
+        run: uv build
+
+      - name: Run tests
+        run: uv run pytest -q
