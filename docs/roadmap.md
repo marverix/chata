@@ -32,7 +32,8 @@ network needs a confirmation that shows exactly what will be sent. Saving a file
 
 ## 1. Files, read only
 
-- Attach a single file to the chat (text, PDF, DOCX). Useful even with models that cannot call tools.
+- Attach a single file to the chat (text, PDF, DOCX). Useful even with models that cannot call tools. **Done**,
+  see [Chat](chat.md#files).
 - Permission for a folder: list files, search their contents, read them in parts.
 - The chat shows what the model has read.
 

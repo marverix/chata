@@ -19,12 +19,25 @@
 
 Thinking models write their reasoning first. It is collapsed under **Thinking**; click to open it.
 
+## Files
+
+Attach a document with the paperclip next to the message box, or drop it there. Every model can read them.
+
+- Text files (UTF-8 or UTF-16: TXT, Markdown, CSV, source code...), PDF and DOCX, up to four per message.
+- Only the text is read. Scanned PDFs have none, password-protected ones cannot be opened.
+- A message takes about 40,000 characters of files (roughly 10,000 tokens). Longer ones are cut, and the chat
+  says that only the beginning was sent.
+- The files stay part of the conversation, so you can ask follow-up questions. Their text is saved with the chat
+  and removed when you delete it.
+- Long files take a while to process before the answer starts, especially on a small GPU or a CPU.
+- In a chat with files, every web search asks you first. See [Web search](web-search.md).
+
 ## Images
 
-With a vision-language model a paperclip appears next to the message box. You can also paste or drop a picture.
-PNG, JPEG and WebP work, up to four per message.
+With a vision-language model the paperclip takes pictures too, and you can paste them. PNG, JPEG and WebP work,
+up to four per message.
 
-![Attaching a picture](images/chat-images.png)
+![Attaching a picture and a document](images/chat-images.png)
 
 Only the pictures of the message being answered are sent to the model. To ask a follow-up about a picture,
 attach it again. Copying and resizing are set in [Settings](configuration.md).

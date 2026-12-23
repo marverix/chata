@@ -72,12 +72,13 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 | `chat/tools.py` | Permissions the user gives the model (web search engines for now), shown in the chat's tools menu |
 | `chat/websearch.py` | Chat web search: Wikipedia (no key) or LangSearch API; builds the prompt with results |
 | `chat/sessions.py` | SQLite chat sessions (messages keep the paths of their images) |
+| `chat/documents.py` | Attached text, PDF and DOCX files: extract the text, share the size budget, build the prompt (no Qt) |
 | `chat/attachments.py` | Attached images: copy or reference, shrink and encode for the model, thumbnails (Pillow, no Qt) |
 | `ui/server_manager.py` | GUI side of the server: `QProcess`, health polling, state signals |
 | `ui/language.py` | Discover and install Qt translators |
 | `ui/main_window.py`, `ui/markdown.py`, `ui/workers.py` | Main window, Markdown rendering of the transcript, `Worker` thread |
 | `ui/pages/` | One module per tab: `dashboard`, `models`, `chat`, `settings` |
-| `ui/kit/` | Look and shared widgets: `theme` (colors, font, QSS), `transcript` (chat bubbles), `icons` (line icons, status mark), `nav` (`NavStack`), `widgets` (`Card`, `chip`), `attachment_bar` (pictures waiting to be sent), `removable_list` (rows with a trash can on hover) |
+| `ui/kit/` | Look and shared widgets: `theme` (colors, font, QSS), `transcript` (chat bubbles), `icons` (line icons, status mark), `nav` (`NavStack`), `widgets` (`Card`, `chip`), `attachment_bar` (pictures and files waiting to be sent), `removable_list` (rows with a trash can on hover) |
 
 ## Rules that came from real bugs
 
@@ -194,9 +195,20 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
   could use all of it before writing the answer. The server applies its own cap (`MAX_NEW_TOKENS`) and
   reports `finish_reason: "length"` when it is reached; the chat then shows a "cut off" notice.
 
+## Files in the chat
+
+- The text is extracted when the file is attached (`documents.read`) and stored in the user message's
+  `meta["files"]`; `documents.prompt` puts it in front of the question on **every** later request, unlike pictures.
+- `documents.MAX_CHARS` (per message) keeps the prefill bearable; several messages with files still add up.
+- **A chat with files never searches without asking** (`ChatWorker._may_search`, `guarded`). Small models follow
+  instructions hidden in a file and would send its content out (`scripts/tool_eval.py`, case `injection`), and a
+  system instruction does not stop them. Any new tool that sends data out must go through the same question.
+- The search query comes from `ChatWorker.question` (what the user typed), never from the message content, which
+  starts with the file's text.
+
 ## Images in the chat
 
-- The attach button, paste and drop appear only when the selected model has a vision encoder
+- Attaching, pasting and dropping pictures works only when the selected model has a vision encoder
   (`layout.supports_images`: `openvino_vision_embeddings_model.xml` next to the language model). `/health` reports
   `images` as well.
 - The request uses the OpenAI format: `content` is a list with a `text` part and `image_url` parts holding
@@ -292,7 +304,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 
 ## Known gaps
 
-- Only images: no audio or video input, although some models take them. Earlier turns' images are not re-sent, so a
+- No audio or video input, although some models take them. Earlier turns' images are not re-sent, so a
   follow-up question about a picture needs it attached again.
 - Conversion of non-OpenVINO models (optimum-intel export) is not implemented; only ready
   `OpenVINO/*` and compatible repos can be downloaded.

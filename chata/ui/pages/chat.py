@@ -1,6 +1,8 @@
 import html
 import json
+import threading
 import uuid
+from dataclasses import asdict
 from pathlib import Path
 
 import httpx
@@ -13,7 +15,7 @@ from PySide6.QtWidgets import (
 
 from chata.ui import server_manager as sm
 from chata.llm import reasoning
-from chata.chat import attachments, tools, websearch
+from chata.chat import attachments, documents, tools, websearch
 from chata.chat.sessions import SessionStore
 from chata.core.settings import Settings
 from chata.models import downloader, layout
@@ -42,6 +44,14 @@ def _with_text(content, text: str):
     return [{"type": "text", "text": text}, *(p for p in content if p.get("type") != "text")]
 
 
+class Approval:
+    """The user's answer to "may this be sent?", awaited by the worker thread."""
+
+    def __init__(self):
+        self.allowed = False
+        self.answered = threading.Event()
+
+
 class ChatWorker(QThread):
     token = Signal(str)
     thought = Signal(str)  # a piece of the model's reasoning
@@ -50,10 +60,17 @@ class ChatWorker(QThread):
     search_started = Signal(str, str)  # engine, query
     search_done = Signal(int, str)  # number of results, or why it failed
     sources = Signal(object)  # list[websearch.Result] actually given to the model
+    approval_needed = Signal(str, str, object)  # engine, query, Approval
+    search_declined = Signal(str, str)  # engine, query
 
-    def __init__(self, base_url: str, model: str, messages: list[dict], search: dict | None = None, parent=None):
+    def __init__(self, base_url: str, model: str, messages: list[dict], question: str,
+                 search: dict | None = None, guarded: bool = False, parent=None):
+        """`question` is what the user typed, without attached files. `guarded`: the chat holds files, so
+        nothing goes to a search engine before the user has seen it and agreed."""
         super().__init__(parent)
         self.base_url, self.model, self.messages, self.search = base_url, model, messages, search
+        self.question, self.guarded = question, guarded
+        self.declined = False
 
     def run(self) -> None:
         try:
@@ -100,10 +117,23 @@ class ChatWorker(QThread):
                     calls[call["index"]] = {k: v for k, v in call.items() if k != "index"}
         return text, [calls[i] for i in sorted(calls)]
 
+    def _may_search(self, engine: str, query: str) -> bool:
+        """A file can carry instructions that make the model put its content into a query, so ask first.
+        One refusal covers the rest of the answer."""
+        if not self.guarded:
+            return True
+        if not self.declined:
+            approval = Approval()
+            self.approval_needed.emit(engine, query, approval)
+            approval.answered.wait()
+            self.declined = not approval.allowed
+        if self.declined:
+            self.search_declined.emit(engine, query)
+        return not self.declined
+
     def _run_with_tool(self) -> None:
         """The model may call the search tools it was allowed (a few times at most); we run them and hand the results back."""
         messages = list(self.messages)
-        question = _text(messages[-1]["content"])
         found: list[websearch.Result] = []  # every result so far; the [n] numbers refer to this list
         searches = 0
         while True:
@@ -120,7 +150,12 @@ class ChatWorker(QThread):
             for call in calls:
                 searches += 1
                 engine = websearch.engine_for_tool(call["function"]["name"])
-                query = websearch.tool_query(call["function"]["arguments"]) or question[:200]
+                query = websearch.tool_query(call["function"]["arguments"]) or self.question[:200]
+                if not self._may_search(engine, query):
+                    searches = MAX_SEARCHES  # no more offers
+                    messages.append({"role": "tool", "tool_call_id": call.get("id", ""),
+                                     "content": "The user did not allow this search. Answer without it."})
+                    continue
                 self.search_started.emit(engine, query)
                 try:
                     results = websearch.search(query, engine, self.search["api_key"], lang=self.search["lang"])
@@ -140,8 +175,9 @@ class ChatWorker(QThread):
 
     def _with_search(self) -> list[dict]:
         """The history with web results put in front of the last question; unchanged if search fails."""
-        question = _text(self.messages[-1]["content"])
-        engine, query = self._forced_engine(), self._query(question)
+        engine, query = self._forced_engine(), self._query(self.question)
+        if not self._may_search(engine, query):
+            return self.messages
         self.search_started.emit(engine, query)
         try:
             results = websearch.search(query, engine, self.search["api_key"], lang=self.search["lang"])
@@ -153,7 +189,8 @@ class ChatWorker(QThread):
             return self.messages
         self.sources.emit(results)
         last = {"role": "user", "content": _with_text(
-            self.messages[-1]["content"], websearch.context_prompt(question, query, results))}
+            self.messages[-1]["content"],
+            websearch.context_prompt(_text(self.messages[-1]["content"]), query, results))}
         return [*self.messages[:-1], last]
 
     def _forced_engine(self) -> str:
@@ -181,29 +218,29 @@ class InputBox(QPlainTextEdit):
     """Enter sends, Shift+Enter inserts a newline."""
 
     submitted = Signal()
-    images_received = Signal(list)  # paths of images that were pasted or dropped
+    files_received = Signal(list)  # paths of files that were pasted or dropped
     accepts_images = False  # the page switches this on while the model can look at pictures
 
     def canInsertFromMimeData(self, source) -> bool:
-        return (self.accepts_images and (source.hasImage() or bool(self._image_files(source)))) or super().canInsertFromMimeData(source)
+        return (bool(self._files(source)) or (self.accepts_images and source.hasImage())
+                or super().canInsertFromMimeData(source))
 
     def insertFromMimeData(self, source) -> None:
-        if self.accepts_images:
-            found = self._image_files(source)
-            if not found and source.hasImage():  # a screenshot or a picture copied from a browser
-                image = source.imageData()
-                if isinstance(image, QImage) and not image.isNull():
-                    path = attachments.folder() / f"{uuid.uuid4().hex}.png"
-                    image.save(str(path))
-                    found = [str(path)]
-            if found:
-                self.images_received.emit(found)
-                return
+        found = self._files(source)
+        if not found and self.accepts_images and source.hasImage():  # a screenshot or a picture from a browser
+            image = source.imageData()
+            if isinstance(image, QImage) and not image.isNull():
+                path = attachments.folder() / f"{uuid.uuid4().hex}.png"
+                image.save(str(path))
+                found = [str(path)]
+        if found:
+            self.files_received.emit(found)
+            return
         super().insertFromMimeData(source)
 
     @staticmethod
-    def _image_files(source) -> list[str]:
-        return [u.toLocalFile() for u in source.urls() if u.isLocalFile() and attachments.is_image(u.toLocalFile())]
+    def _files(source) -> list[str]:
+        return [u.toLocalFile() for u in source.urls() if u.isLocalFile() and Path(u.toLocalFile()).is_file()]
 
     def keyPressEvent(self, e) -> None:
         if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and not (e.modifiers() & Qt.KeyboardModifier.ShiftModifier):
@@ -280,14 +317,14 @@ class ChatPage(QWidget):
         self.input.setFixedHeight(46)
         self.input.setProperty("composer", True)  # one height for the whole bottom row, see theme.py
         self.input.submitted.connect(self.send)
-        self.input.images_received.connect(self._add_images)
+        self.input.files_received.connect(self._add_files)
         self.attach_btn = QPushButton()
         self.attach_btn.setObjectName("IconBtn")
         self.attach_btn.setIcon(icons.icon("clip", theme.INK))
-        self.attach_btn.setToolTip(self.tr("Attach an image"))
+        self.attach_btn.setToolTip(self.tr("Attach a file"))
         self.attach_btn.setProperty("composer", True)
         self.attach_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.attach_btn.clicked.connect(self._choose_images)
+        self.attach_btn.clicked.connect(self._choose_files)
         self.attach_bar = AttachmentBar()
         self.send_btn = QPushButton()
         self.send_btn.setObjectName("SendBtn")
@@ -396,7 +433,9 @@ class ChatPage(QWidget):
                 pictures = "".join(
                     markdown.picture(attachments.thumbnail(p), self.tr("%1 (file not found)").replace("%1", Path(p).name))
                     for p in m.images)
-                shown = (f"<p>{pictures}</p>" if pictures else "") + markdown.plain(m.content)
+                names = "<br>".join(self._file_name(f) for f in m.meta.get("files", []))
+                files = f'<p style="color: {theme.MUTED};">{names}</p>' if names else ""
+                shown = (f"<p>{pictures}</p>" if pictures else "") + files + markdown.plain(m.content)
                 self.transcript.add(UserMessage(shown, size, self.tr("You")))
                 continue
             thinking, answer = reasoning.split_stored(m.content)
@@ -424,6 +463,12 @@ class ChatPage(QWidget):
                 label.setWordWrap(True)
                 label.setStyleSheet(f"color: {color}; font-size: {size - 2}px;")
                 self.transcript.add(label)
+
+    def _file_name(self, stored: dict) -> str:
+        name = stored["name"]
+        if stored.get("truncated"):
+            name = self.tr("%1 (only the beginning was sent)").replace("%1", name)
+        return f"▤ {html.escape(name)}"
 
     def _update_tools(self) -> None:
         if self.live is None:
@@ -459,8 +504,10 @@ class ChatPage(QWidget):
             text = self.tr("Searching %1: \"%2\"")
         else:
             text = self.tr("Searched %1: \"%2\"")
+        if used.get("declined"):
+            text = self.tr("You did not let %1 search for: \"%2\"")
         text = text.replace("%1", name).replace("%2", used["query"])
-        if running:
+        if running or used.get("declined"):
             return text
         if used.get("error"):
             return text + " · " + self.tr("failed, answered without it: %1").replace("%1", used["error"])
@@ -504,9 +551,10 @@ class ChatPage(QWidget):
     def send(self) -> None:
         text = self.input.toPlainText().strip()
         chosen = self.attach_bar.paths() if self._images_supported() else []
-        if (not text and not chosen) or self.manager.state != sm.RUNNING or (self.worker and self.worker.isRunning()):
+        files = [asdict(d) for d in documents.fit(self.attach_bar.documents())]
+        if (not text and not chosen and not files) or self.manager.state != sm.RUNNING or (self.worker and self.worker.isRunning()):
             return
-        text = text or self.tr("Describe this image.")
+        text = text or (self.tr("Summarize this file.") if files else self.tr("Describe this image."))
         if self.session_id is None:
             self.session_id = self.store.create()
         try:  # read the pictures first: a broken file should stop the send, not leave half a message
@@ -520,23 +568,33 @@ class ChatPage(QWidget):
         self.attach_bar.clear()
         if not self.store.messages(self.session_id):
             self.store.set_title(self.session_id, text.splitlines()[0][:40])
-        self.store.add(self.session_id, "user", text, stored)
+        self.store.add(self.session_id, "user", text, stored, {"files": files} if files else None)
         self.input.clear()
         self.reply = self.thinking = self.error = self.notice = ""
         self.searching, self.trace, self.found = False, [], []
         self.model = self.manager.model_id
         # The model gets its earlier answers without their reasoning.
-        history = [{"role": m.role, "content": reasoning.split_stored(m.content)[1] if m.role == "assistant" else m.content}
-                   for m in self.store.messages(self.session_id)]
+        messages = self.store.messages(self.session_id)
+        history = []
+        for m in messages:
+            content = m.content
+            if m.role == "assistant":
+                content = reasoning.split_stored(content)[1]
+            elif m.meta.get("files"):  # unlike pictures, files go with every later request: follow-ups need them
+                content = documents.prompt(content, m.meta["files"])
+            history.append({"role": m.role, "content": content})
+        guarded = any(m.meta.get("files") for m in messages)
         history = [m for m in history if m["content"]]  # a failed reply keeps only the trace of its tools
         if image_parts:  # only the message being answered carries its pictures
-            history[-1]["content"] = [{"type": "text", "text": text}, *image_parts]
+            history[-1]["content"] = [{"type": "text", "text": history[-1]["content"]}, *image_parts]
         sid = self.session_id
         engines = self._refresh_tools()
         search = ({"engines": engines, "api_key": self.settings.langsearch_api_key,
                    "lang": (self.settings.language or QLocale().name())[:2].lower() or "en"}
                   if engines else None)
-        self.worker = ChatWorker(self.manager.base_url, self.manager.model_id, history, search, self)
+        self.worker = ChatWorker(self.manager.base_url, self.manager.model_id, history, text, search, guarded, self)
+        self.worker.approval_needed.connect(self._ask_approval)
+        self.worker.search_declined.connect(self._on_search_declined)
         self.worker.search_started.connect(self._on_search_started)
         self.worker.search_done.connect(self._on_search_done)
         self.worker.sources.connect(self._on_sources)
@@ -554,31 +612,91 @@ class ChatPage(QWidget):
         self._render()
         self.transcript.follow()
 
-    # --- images ---------------------------------------------------------------
+    # --- attachments ------------------------------------------------------------
     def _images_supported(self) -> bool:
         repo = self.settings.active_model
         return bool(repo) and layout.supports_images(downloader.local_dir(repo))
 
     def _refresh_attach(self) -> None:
-        """Offer attaching only when the selected model has a vision encoder."""
+        """Pictures only for a model with a vision encoder; documents are text, any model takes them."""
         ok = self._images_supported()
-        self.attach_btn.setVisible(ok)
         self.input.accepts_images = ok
         if not ok:
-            self.attach_bar.clear()
+            self.attach_bar.clear_images()
 
-    def _choose_images(self) -> None:
+    def _choose_files(self) -> None:
+        kinds = "*.txt *.md *.csv *.pdf *.docx"
+        if self._images_supported():
+            kinds += " " + " ".join(f"*{e}" for e in attachments.EXTENSIONS)
+        filters = (self.tr("Documents and images (%1)") if self._images_supported()
+                   else self.tr("Documents (%1)")).replace("%1", kinds)
         files, _ = QFileDialog.getOpenFileNames(
-            self, self.tr("Attach an image"), "", self.tr("Images (*.png *.jpg *.jpeg *.webp)"))
-        self._add_images(files)
+            self, self.tr("Attach a file"), "", f"{filters};;{self.tr('All files (*)')}")
+        self._add_files(files)
 
-    def _add_images(self, files: list[str]) -> None:
-        files = [f for f in files if attachments.is_image(f)]
-        room = attachments.MAX_IMAGES - len(self.attach_bar.paths())
-        self.attach_bar.add(files)
-        if len(files) > room:
-            self.notice = self.tr("You can attach up to %1 images to a message.").replace("%1", str(attachments.MAX_IMAGES))
-            self._render()
+    def _add_files(self, files: list[str]) -> None:
+        pictures = [f for f in files if attachments.is_image(f)]
+        problems = []
+        if pictures and not self._images_supported():
+            problems.append(self.tr("The selected model cannot look at images."))
+        elif pictures:
+            room = attachments.MAX_IMAGES - len(self.attach_bar.paths())
+            self.attach_bar.add(pictures)
+            if len(pictures) > room:
+                problems.append(self.tr("You can attach up to %1 images to a message.")
+                                .replace("%1", str(attachments.MAX_IMAGES)))
+        for path in (f for f in files if not attachments.is_image(f)):
+            if len(self.attach_bar.documents()) >= documents.MAX_FILES:
+                problems.append(self.tr("You can attach up to %1 files to a message.")
+                                .replace("%1", str(documents.MAX_FILES)))
+                break
+            try:
+                self.attach_bar.add_document(path, documents.read(path))
+            except documents.DocumentError as e:
+                problems.append(f"{Path(path).name}: {self._document_problem(e.reason)}")
+        if problems:
+            box = QMessageBox(QMessageBox.Icon.Warning, self.tr("Chata"), "\n".join(problems), parent=self)
+            box.setTextFormat(Qt.TextFormat.PlainText)
+            box.exec()
+
+    def _document_problem(self, reason: str) -> str:
+        match reason:
+            case documents.TOO_BIG:
+                return self.tr("the file is too large.")
+            case documents.NOT_TEXT:
+                return self.tr("only UTF-8 text, PDF and DOCX files can be read.")
+            case documents.ENCRYPTED:
+                return self.tr("the PDF is protected with a password.")
+            case documents.NO_TEXT:
+                return self.tr("there is no text in it (a scanned document?).")
+            case _:
+                return self.tr("the file is damaged or cannot be opened.")
+
+    def _ask_approval(self, engine: str, query: str, approval: Approval) -> None:
+        try:
+            name = {websearch.WIKIPEDIA: "Wikipedia", websearch.LANGSEARCH: "LangSearch"}.get(engine, engine)
+            title = next((s.title for s in self.store.sessions() if s.id == self.answering), "")
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Question)
+            box.setWindowTitle(self.tr("Chata"))
+            box.setTextFormat(Qt.TextFormat.PlainText)
+            box.setText(self.tr("In the chat \"%1\" the model wants to send this to %2:").replace("%2", name)
+                        .replace("%1", title) + f"\n\n{query}")
+            box.setInformativeText(self.tr(
+                "The chat has attached files. Check that the query holds nothing from them that should stay "
+                "on this computer."))
+            send = box.addButton(self.tr("Send"), QMessageBox.ButtonRole.AcceptRole)
+            box.setDefaultButton(box.addButton(self.tr("Don't send"), QMessageBox.ButtonRole.RejectRole))
+            QApplication.alert(self.window())
+            box.exec()
+            approval.allowed = box.clickedButton() is send
+        finally:
+            approval.answered.set()  # the worker waits for this, whatever happened here
+
+    def _on_search_declined(self, engine: str, query: str) -> None:
+        self.trace.append({"engine": engine, "query": query, "declined": True})
+        self._update_tools()
+        self._update_live()
 
     # --- tools the model may use ----------------------------------------------
     def _refresh_tools(self) -> list[str]:
