@@ -6,12 +6,16 @@ from PIL import Image
 
 from chata.chat import attachments
 from chata.chat.sessions import SessionStore
+from chata.core import paths
 
 
 @pytest.fixture(autouse=True)
 def isolated_dirs(tmp_path, monkeypatch):  # never touch the real per-user folders
-    for name in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"):
-        monkeypatch.setenv(name, str(tmp_path / name.lower()))
+    # Not through XDG_* variables: Windows ignores them.
+    for name in ("data_dir", "thumbnails_dir"):
+        folder = tmp_path / name
+        folder.mkdir()
+        monkeypatch.setattr(paths, name, lambda folder=folder: folder)
 
 
 def make_image(path, size=(2000, 1000), mode="RGB"):

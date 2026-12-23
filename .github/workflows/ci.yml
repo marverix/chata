@@ -17,8 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # ARM64 Linux needs Ubuntu 24.04: PySide6 has no wheels for older glibc there.
-        os: [ubuntu-26.04, ubuntu-26.04-arm, macos-26]
+        # ARM64 Linux needs at least Ubuntu 24.04: PySide6 has no wheels for older glibc there.
+        os: [ubuntu-26.04, ubuntu-26.04-arm, macos-26, windows-2025]
     env:
       QT_QPA_PLATFORM: offscreen
     steps:
