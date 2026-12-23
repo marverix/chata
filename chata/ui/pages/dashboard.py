@@ -125,7 +125,9 @@ class DashboardPage(QWidget):
         if path is None or not downloader.is_ready(path):
             self.need_model.emit()
             return
-        self.manager.start(path, self.settings.active_model.split("/")[-1], self.device_combo.currentData(), self.settings.port)
+        st = self.settings
+        self.manager.start(path, st.active_model.split("/")[-1], self.device_combo.currentData(),
+                           st.port if st.port_mode == "fixed" else None, st.listen_on_network)
 
     def refresh(self, *_) -> None:
         names = {
@@ -136,7 +138,10 @@ class DashboardPage(QWidget):
         self.state_label.setText(status_html(state_color(state), names[state], filled=state != sm.STOPPED))
         self.model_label.setText(html.escape(self.settings.active_model or self.tr("no model selected")))
         self.device_label.setText(self.device_combo.currentData() or "—")
-        self.address_label.setText(self.manager.base_url if state == sm.RUNNING else "—")
+        address = self.manager.base_url if state == sm.RUNNING else "—"
+        if state == sm.RUNNING and self.manager.on_network:
+            address += "\n" + self.tr("Also open to your network")
+        self.address_label.setText(address)
         busy = state in (sm.RUNNING, sm.STARTING)
         theme.set_tone(self.toggle, "stop" if busy else "go")
         theme.set_primary(self.chat_btn, state == sm.RUNNING)

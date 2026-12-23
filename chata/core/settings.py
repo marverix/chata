@@ -11,7 +11,10 @@ class Settings:
     language: str = ""  # empty = follow the system locale
     active_model: str = ""  # repo id of the model the server should load
     device: str = ""  # OpenVINO device id; empty = pick the strongest
+    port_mode: str = "random"  # "random": a free port in network.RANDOM_PORTS at every start; "fixed": `port`
     port: int = 8000
+    listen_on_network: bool = False  # bind 0.0.0.0: everyone on the network can use the server, without a password
+    chat_font_size: int = 16  # pixels, the conversation only
     hf_token: str = ""  # Hugging Face access token, optional
     enabled_tools: list[str] = field(default_factory=list)  # permissions given to the model in the chat, see chata.chat.tools
     langsearch_api_key: str = ""

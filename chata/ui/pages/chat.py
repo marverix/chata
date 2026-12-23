@@ -4,11 +4,11 @@ import uuid
 from pathlib import Path
 
 import httpx
-from PySide6.QtCore import QLocale, QPoint, QTimer, QUrl, Qt, QThread, Signal
-from PySide6.QtGui import QActionGroup, QDesktopServices, QImage
+from PySide6.QtCore import QLocale, QPoint, QTimer, Qt, QThread, Signal
+from PySide6.QtGui import QActionGroup, QImage
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit,
-    QPushButton, QSplitter, QTextBrowser, QVBoxLayout, QWidget, QWidgetAction,
+    QPushButton, QSplitter, QVBoxLayout, QWidget, QWidgetAction,
 )
 
 from chata.ui import server_manager as sm
@@ -21,9 +21,11 @@ from chata.ui import markdown
 from chata.ui.kit import icons, theme
 from chata.ui.kit.attachment_bar import AttachmentBar
 from chata.ui.kit.removable_list import RemovableList
+from chata.ui.kit.transcript import ModelMessage, Transcript, UserMessage
 
 
 MAX_SEARCHES = 3  # per answer, when the model calls the search tool itself
+FONT_SIZES = (14, 16, 18, 20, 24)  # pixels
 
 
 def _text(content) -> str:
@@ -45,8 +47,8 @@ class ChatWorker(QThread):
     thought = Signal(str)  # a piece of the model's reasoning
     failed = Signal(str)
     truncated = Signal(str)  # the reply ended early: "length" (token limit) or "repetition" (model looped)
-    status = Signal(str)  # what the worker is doing before the first token
-    notice = Signal(str)  # a problem that does not stop the answer (e.g. search failed)
+    search_started = Signal(str, str)  # engine, query
+    search_done = Signal(int, str)  # number of results, or why it failed
     sources = Signal(object)  # list[websearch.Result] actually given to the model
 
     def __init__(self, base_url: str, model: str, messages: list[dict], search: dict | None = None, parent=None):
@@ -117,13 +119,13 @@ class ChatWorker(QThread):
             messages.append({"role": "assistant", "content": text, "tool_calls": calls})
             for call in calls:
                 searches += 1
-                self.status.emit("search")
+                engine = websearch.engine_for_tool(call["function"]["name"])
                 query = websearch.tool_query(call["function"]["arguments"]) or question[:200]
+                self.search_started.emit(engine, query)
                 try:
-                    results = websearch.search(query, websearch.engine_for_tool(call["function"]["name"]),
-                                               self.search["api_key"], lang=self.search["lang"])
+                    results = websearch.search(query, engine, self.search["api_key"], lang=self.search["lang"])
                 except websearch.SearchError as e:
-                    self.notice.emit(str(e))
+                    self.search_done.emit(0, str(e))
                     content = f"The web search failed: {e}"
                 else:
                     numbered = []
@@ -132,25 +134,24 @@ class ChatWorker(QThread):
                             found.append(r)
                         numbered.append((found.index(r) + 1, r))
                     self.sources.emit(list(found))
+                    self.search_done.emit(len(results), "")
                     content = websearch.tool_result(numbered)
                 messages.append({"role": "tool", "tool_call_id": call.get("id", ""), "content": content})
-            self.status.emit("answer")
 
     def _with_search(self) -> list[dict]:
         """The history with web results put in front of the last question; unchanged if search fails."""
         question = _text(self.messages[-1]["content"])
+        engine, query = self._forced_engine(), self._query(question)
+        self.search_started.emit(engine, query)
         try:
-            self.status.emit("search")
-            query = self._query(question)
-            results = websearch.search(query, self._forced_engine(), self.search["api_key"], lang=self.search["lang"])
+            results = websearch.search(query, engine, self.search["api_key"], lang=self.search["lang"])
         except websearch.SearchError as e:
-            self.notice.emit(str(e))
+            self.search_done.emit(0, str(e))
             return self.messages
+        self.search_done.emit(len(results), "")
         if not results:
-            self.notice.emit("No web results.")
             return self.messages
         self.sources.emit(results)
-        self.status.emit("answer")
         last = {"role": "user", "content": _with_text(
             self.messages[-1]["content"], websearch.context_prompt(question, query, results))}
         return [*self.messages[:-1], last]
@@ -230,8 +231,11 @@ class ChatPage(QWidget):
         self.expanded: set[str] = set()  # transcript keys of reasoning blocks the user opened
         self.error = ""
         self.notice = ""
-        self.activity = ""
+        self.searching = False
+        self.trace: list[dict] = []  # the tools the reply being written has used
+        self.model = ""  # who is writing it
         self.found: list = []
+        self.live: ModelMessage | None = None  # its bubble, while its chat is on screen
 
         self.banner = QFrame()
         self.banner.setObjectName("Banner")
@@ -258,8 +262,14 @@ class ChatPage(QWidget):
         sl.addWidget(new_btn)
         sl.addWidget(self.sessions, 1)
 
-        self.transcript = QTextBrowser(openLinks=False)
-        self.transcript.anchorClicked.connect(self._anchor)
+        self.transcript = Transcript()
+        self.font_btn = QPushButton()
+        self.font_btn.setObjectName("IconBtn")
+        self.font_btn.setIcon(icons.icon("text_size", theme.INK))
+        self.font_btn.setToolTip(self.tr("Text size"))
+        self.font_btn.setAccessibleName(self.tr("Text size"))
+        self.font_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.font_btn.clicked.connect(self._open_font_sizes)
         self.tools_btn = QPushButton()
         self.tools_btn.setObjectName("IconBtn")
         self.tools_btn.setIcon(icons.icon("tools", theme.INK))
@@ -374,47 +384,110 @@ class ChatPage(QWidget):
             self.badge_changed.emit(badge)
 
 
-    def _render(self, keep_scroll: bool = False) -> None:
+    def _render(self) -> None:
+        """Rebuild the conversation; while a reply is written only its own bubble changes (`_update_live`)."""
+        self.transcript.clear()
+        self.live = None
         if self.session_id is None:
-            self.transcript.clear()
             return
-        parts = []
+        size = self.settings.chat_font_size
         for i, m in enumerate(self.store.messages(self.session_id)):
             if m.role == "user":
                 pictures = "".join(
                     markdown.picture(attachments.thumbnail(p), self.tr("%1 (file not found)").replace("%1", Path(p).name))
                     for p in m.images)
-                parts.append(markdown.user_bubble(m.content, pictures))
+                shown = (f"<p>{pictures}</p>" if pictures else "") + markdown.plain(m.content)
+                self.transcript.add(UserMessage(shown, size, self.tr("You")))
                 continue
             thinking, answer = reasoning.split_stored(m.content)
-            key = f"{self.session_id}:{i}"
-            parts.append(self._reply_html(key, thinking, answer, live=False))
+            reply = ModelMessage(m.meta.get("model", ""), size)
+            for used in m.meta.get("tools", []):
+                reply.add_tool(self._tool_text(used))
+            if thinking:
+                key = f"{self.session_id}:{i}"
+                block = reply.add_thinking(self.tr("Thinking"), key in self.expanded)
+                block.text.set_content(markdown.to_html(thinking))
+                block.toggled.connect(lambda on, k=key: self._remember_expanded(k, on))
+            if answer:
+                reply.answer.set_content(markdown.to_html(answer))
+                reply.answer.show()
+            self.transcript.add(reply)
         if self.answering is not None and self.answering == self.session_id:
-            parts.append(self._reply_html("live", self.thinking, self.reply or self.activity, live=True) + "<p>▍</p>")
-        if self.notice:
-            parts.append(f'<p style="color: {markdown.MUTED}">ⓘ {html.escape(self.notice)}</p>')
-        if self.error:
-            parts.append(f'<p style="color: {theme.BAD}">⚠ {html.escape(self.error)}</p>')
-        bar = self.transcript.verticalScrollBar()
-        position = bar.value()
-        self.transcript.setHtml("".join(parts))
-        bar.setValue(position if keep_scroll else bar.maximum())
+            self.live = ModelMessage(self.model, size)
+            self.transcript.add(self.live)
+            self._update_tools()
+            self._update_live()
+        for text, color, mark in ((self.notice, theme.MUTED, "ⓘ"), (self.error, theme.BAD, "⚠")):
+            if text:
+                label = QLabel(f"{mark} {text}")
+                label.setTextFormat(Qt.TextFormat.PlainText)
+                label.setWordWrap(True)
+                label.setStyleSheet(f"color: {color}; font-size: {size - 2}px;")
+                self.transcript.add(label)
 
-    def _reply_html(self, key: str, thinking: str, answer: str, live: bool) -> str:
-        out = ""
-        if thinking:
-            label = self.tr("Thinking…") if live and not self.reply else self.tr("Thinking")
-            out += markdown.thinking_block(key, thinking, label, key in self.expanded, live)
-        render = markdown.streaming_html if live else markdown.to_html
-        return out + (render(answer) if answer else "")
+    def _update_tools(self) -> None:
+        if self.live is None:
+            return
+        self.live.clear_tools()
+        for i, used in enumerate(self.trace):
+            running = self.searching and i == len(self.trace) - 1
+            self.live.add_tool(self._tool_text(used, running), running)
 
-    def _anchor(self, url: QUrl) -> None:
-        if url.scheme() == "think":
-            key = url.toString()[len("think:"):]
-            self.expanded ^= {key}
-            self._render(keep_scroll=True)
+    def _update_live(self) -> None:
+        live = self.live
+        if live is None:
+            return
+        if self.thinking:
+            block = live.thinking
+            if block is None:
+                block = live.add_thinking(self.tr("Thinking"), "live" in self.expanded)
+                block.toggled.connect(lambda on: self._remember_expanded("live", on))
+            block.text.set_content(markdown.streaming_html(self.thinking))
+        if self.reply:
+            live.answer.set_content(markdown.streaming_html(self.reply))
+            live.answer.show()
+        reasoning_now = bool(self.thinking) and not self.reply and not self.searching
+        if live.thinking:
+            live.thinking.dots.setVisible(reasoning_now)
+        # The dots are always somewhere while the model works: the search line, the reasoning or below the text.
+        live.activity.set_text(self.tr("Writing") if self.reply else self.tr("Waiting for the model"))
+        live.activity.setVisible(not self.searching and not reasoning_now)
+
+    def _tool_text(self, used: dict, running: bool = False) -> str:
+        name = {websearch.WIKIPEDIA: "Wikipedia", websearch.LANGSEARCH: "LangSearch"}.get(used["engine"], used["engine"])
+        if running:
+            text = self.tr("Searching %1: \"%2\"")
         else:
-            QDesktopServices.openUrl(url)
+            text = self.tr("Searched %1: \"%2\"")
+        text = text.replace("%1", name).replace("%2", used["query"])
+        if running:
+            return text
+        if used.get("error"):
+            return text + " · " + self.tr("failed, answered without it: %1").replace("%1", used["error"])
+        return text + " · " + self.tr("results: %1").replace("%1", str(used.get("count", 0)))
+
+    def _remember_expanded(self, key: str, on: bool) -> None:
+        if on:
+            self.expanded.add(key)
+        else:
+            self.expanded.discard(key)
+
+    def _open_font_sizes(self) -> None:
+        menu = QMenu(self)
+        group = QActionGroup(menu)
+        names = (self.tr("Small"), self.tr("Medium"), self.tr("Large"), self.tr("Very large"), self.tr("Huge"))
+        for name, size in zip(names, FONT_SIZES):
+            action = menu.addAction(f"{name} ({size} px)")
+            action.setCheckable(True)
+            action.setChecked(size == self.settings.chat_font_size)
+            action.setData(size)
+            group.addAction(action)
+        picked = menu.exec(self.font_btn.mapToGlobal(
+            QPoint(self.font_btn.width() - menu.sizeHint().width(), self.font_btn.height() + 4)))
+        if picked:
+            self.settings.chat_font_size = picked.data()
+            self.settings.save()
+            self._render()
 
     # --- sending ------------------------------------------------------------
     def _server_changed(self, *_) -> None:
@@ -449,11 +522,13 @@ class ChatPage(QWidget):
             self.store.set_title(self.session_id, text.splitlines()[0][:40])
         self.store.add(self.session_id, "user", text, stored)
         self.input.clear()
-        self.reply = self.thinking = self.error = self.notice = self.activity = ""
-        self.found = []
+        self.reply = self.thinking = self.error = self.notice = ""
+        self.searching, self.trace, self.found = False, [], []
+        self.model = self.manager.model_id
         # The model gets its earlier answers without their reasoning.
         history = [{"role": m.role, "content": reasoning.split_stored(m.content)[1] if m.role == "assistant" else m.content}
                    for m in self.store.messages(self.session_id)]
+        history = [m for m in history if m["content"]]  # a failed reply keeps only the trace of its tools
         if image_parts:  # only the message being answered carries its pictures
             history[-1]["content"] = [{"type": "text", "text": text}, *image_parts]
         sid = self.session_id
@@ -462,8 +537,8 @@ class ChatPage(QWidget):
                    "lang": (self.settings.language or QLocale().name())[:2].lower() or "en"}
                   if engines else None)
         self.worker = ChatWorker(self.manager.base_url, self.manager.model_id, history, search, self)
-        self.worker.status.connect(self._on_status)
-        self.worker.notice.connect(self._on_notice)
+        self.worker.search_started.connect(self._on_search_started)
+        self.worker.search_done.connect(self._on_search_done)
         self.worker.sources.connect(self._on_sources)
         self.worker.truncated.connect(self._on_truncated)
         self.worker.token.connect(self._on_token)
@@ -477,6 +552,7 @@ class ChatPage(QWidget):
         self._update_badge()
         self._reload_sessions(sid)
         self._render()
+        self.transcript.follow()
 
     # --- images ---------------------------------------------------------------
     def _images_supported(self) -> bool:
@@ -502,7 +578,7 @@ class ChatPage(QWidget):
         self.attach_bar.add(files)
         if len(files) > room:
             self.notice = self.tr("You can attach up to %1 images to a message.").replace("%1", str(attachments.MAX_IMAGES))
-            self._render(keep_scroll=True)
+            self._render()
 
     # --- tools the model may use ----------------------------------------------
     def _refresh_tools(self) -> list[str]:
@@ -580,12 +656,17 @@ class ChatPage(QWidget):
         super().showEvent(event)
         self._update_badge()
 
-    def _on_status(self, stage: str) -> None:
-        self.activity = self.tr("Searching the web…") if stage == "search" else self.tr("Answering…")
-        self._render()
+    def _on_search_started(self, engine: str, query: str) -> None:
+        self.searching = True
+        self.trace.append({"engine": engine, "query": query, "count": 0, "error": ""})
+        self._update_tools()
+        self._update_live()
 
-    def _on_notice(self, text: str) -> None:
-        self.notice = self.tr("Web search did not run, answering without it: %1").replace("%1", text)
+    def _on_search_done(self, count: int, error: str) -> None:
+        self.searching = False
+        self.trace[-1].update(count=count, error=error)
+        self._update_tools()
+        self._update_live()
 
     def _on_sources(self, results: list) -> None:
         self.found = results
@@ -599,26 +680,27 @@ class ChatPage(QWidget):
 
     def _on_thought(self, text: str) -> None:
         self.thinking += text
-        self._render(keep_scroll="live" in self.expanded)
+        self._update_live()
 
     def _on_token(self, tok: str) -> None:
         self.reply += tok
-        self._render()
+        self._update_live()
 
     def _on_failed(self, sid: int, err: str) -> None:
         self.error = err
 
     def _on_finished(self, sid: int) -> None:
-        if self.reply or self.thinking:
+        if self.reply or self.thinking or self.trace:
             answer = self.reply
             if self.found:
                 answer += "\n\n" + websearch.sources_markdown(self.found, self.tr("Sources"))
-            self.store.add(sid, "assistant", reasoning.compose(self.thinking.strip(), answer))
+            meta = {"model": self.model, "tools": self.trace}
+            self.store.add(sid, "assistant", reasoning.compose(self.thinking.strip(), answer), meta=meta)
             if "live" in self.expanded:  # keep the block open under its new, stored key
                 self.expanded.add(f"{sid}:{len(self.store.messages(sid)) - 1}")
         self.expanded.discard("live")
-        self.reply = self.thinking = self.activity = ""
-        self.found = []
+        self.reply = self.thinking = ""
+        self.searching, self.trace, self.found = False, [], []
         self.send_btn.setEnabled(self.manager.state == sm.RUNNING)
         self.answering = None
         if sid == self.session_id:

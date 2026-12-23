@@ -48,6 +48,8 @@ class NavStack(QWidget):
         head.setSpacing(12)
         head.addWidget(self.title)
         head.addWidget(self.subtitle, 1)
+        self._head = head
+        self._actions: dict[int, QWidget] = {}
         self.stack = QStackedWidget()
         self.footer = QLabel()
         self.footer.setObjectName("Footer")
@@ -92,7 +94,16 @@ class NavStack(QWidget):
             self._pick(0)
         return index
 
+    def set_header_action(self, page: QWidget, action: QWidget) -> None:
+        """A control at the right of the title, shown while its page is."""
+        index = self._pages.index(page)
+        self._actions[index] = action
+        self._head.addWidget(action)
+        action.setVisible(self.stack.currentIndex() == index)
+
     def _pick(self, index: int) -> None:
+        for at, action in self._actions.items():
+            action.setVisible(at == index)
         self._buttons[index].setChecked(True)
         self.stack.setCurrentIndex(index)
         self.title.setText(self._titles[index][0])

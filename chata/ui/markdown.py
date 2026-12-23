@@ -1,11 +1,10 @@
-"""Markdown and message blocks as HTML for the transcript (QTextBrowser rich text)."""
+"""Markdown and message text as HTML for the transcript (Qt rich text)."""
 import html
 import re
 
 from PySide6.QtGui import QTextDocument
 
 MUTED = "#6B6E73"  # 4.9:1 on the page background
-BUBBLE = "#F1F0EA"
 
 
 def to_html(markdown: str) -> str:
@@ -41,21 +40,3 @@ def picture(thumbnail, caption: str) -> str:
     if thumbnail is None:
         return f'<span style="color: {MUTED};">▫ {html.escape(caption)}</span> '
     return f'<img src="{thumbnail.as_uri()}" width="120"> '
-
-
-def user_bubble(text: str, pictures: str = "") -> str:
-    """The user's message as a tinted block set in from the left. Qt rich text has no rounded corners."""
-    shown = f'<p style="margin: 0 0 6px 0;">{pictures}</p>' if pictures else ""
-    return (f'<table width="100%" cellspacing="0" cellpadding="0"><tr><td width="25%"></td>'
-            f'<td bgcolor="{BUBBLE}" style="padding: 8px 14px;">{shown}{plain(text, margin=0)}</td></tr></table>'
-            f'<p style="margin: 0;"></p>')
-
-
-def thinking_block(key: str, thinking: str, label: str, expanded: bool, live: bool = False) -> str:
-    """A muted, collapsible block; the link toggles it (see ChatPage.anchor)."""
-    arrow = "▾" if expanded else "▸"
-    head = (f'<p style="margin: 2px 0;"><a href="think:{key}" style="color: {MUTED}; text-decoration: none;">'
-            f"{arrow} {html.escape(label)}</a></p>")
-    if not expanded or not thinking:
-        return head
-    return f'{head}<div style="color: {MUTED}; margin-left: 14px;">{(streaming_html if live else to_html)(thinking)}</div>'

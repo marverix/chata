@@ -9,22 +9,23 @@
 | Setting | Meaning |
 |---|---|
 | Language | System default, English or Polish. Applies after a restart. |
+| Server port | A random free port between 51000 and 52000 (default), or a fixed one. |
+| Listen on all network interfaces | Off by default. On: the server binds `0.0.0.0`, see the warning below. |
 | LangSearch API key | Enables LangSearch in the chat's tools menu. |
 | Keep a copy of attached images | On: a copy lives in Chata's data folder. Off: only the path is remembered. |
 | Shrink large images | Limits the longer side to 1024 px; much faster on a GPU. |
 | Hugging Face token | Optional, for gated models and higher rate limits. Checked when saved. |
 
+Server settings apply the next time the server starts.
+
+> **Warning:** listening on all network interfaces makes the server available to your whole network. It has no
+> password and no encryption, so anyone who can reach your computer can use the model. Use it at your own risk.
+
+The text size of the conversation is set with the button above the chat.
+
 ## The settings file
 
-`settings.json` also holds what has no field in the window, such as the server port:
-
-```json
-{
-  "port": 8000
-}
-```
-
-Edit it while Chata is closed, and keep the other entries.
+`settings.json` in the configuration folder keeps all of the above. Edit it while Chata is closed, and keep the other entries.
 
 ## Where files live
 

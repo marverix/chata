@@ -119,6 +119,22 @@ QPushButton#IconBtn[on="true"] {{ border-color: {INK}; background: {HOVER}; }}
 #MenuCheck:hover {{ background: {HOVER}; }}
 QPlainTextEdit[composer="true"] {{ padding: 4px 10px; }}
 
+QScrollArea#Transcript {{ background: {PANEL}; border: 1.5px solid {LINE}; border-radius: 14px; }}
+#UserBubble {{ background: {HOVER}; border: 1px solid {LINE}; border-radius: 18px; }}
+#ModelBubble {{ background: {BG}; border: 1px solid {LINE}; border-radius: 18px; }}
+QPushButton#Disclosure {{ min-height: 0; padding: 0; border: 0; background: transparent; color: {MUTED};
+    font-weight: 400; text-align: left; }}
+QPushButton#Disclosure:hover, QPushButton#Disclosure:focus {{ color: {INK}; }}
+
+QSpinBox {{ background: {PANEL}; border: 1.5px solid {LINE2}; border-radius: 14px; min-height: 38px; padding: 0 12px; }}
+QSpinBox:focus {{ border-color: {INK}; }}
+QSpinBox:disabled {{ background: {BG}; color: {MUTED}; border-color: {LINE}; }}
+QRadioButton {{ spacing: 9px; }}
+QRadioButton::indicator {{ width: 18px; height: 18px; border: 1.5px solid {LINE2}; border-radius: 10px; background: {PANEL}; }}
+QRadioButton::indicator:hover {{ border-color: {INK}; }}
+QRadioButton::indicator:checked {{ width: 9px; height: 9px; border: 6px solid {INK}; }}
+#Warning {{ color: {BAD}; }}
+
 QPushButton {{ min-height: 38px; padding: 0 16px; border: 1.5px solid {LINE2}; border-radius: 14px;
     background: transparent; font-weight: 700; }}
 QPushButton:hover {{ background: {HOVER}; }}

@@ -31,7 +31,8 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.dashboard, "home", self.tr("Dashboard"), self.tr("Your computer and the server"))
         self.tabs.addTab(self.models, "models", self.tr("Models"), self.tr("Find and download models"))
         self.tabs.addTab(self.chat, "chat", self.tr("Chat"), self.tr("Talk to the local model"))
-        self.tabs.addTab(self.settings_page, "settings", self.tr("Settings"), self.tr("Language, web search, account"))
+        self.tabs.addTab(self.settings_page, "settings", self.tr("Settings"), self.tr("Language, server, web search, account"))
+        self.tabs.set_header_action(self.chat, self.chat.font_btn)
         self.setCentralWidget(self.tabs)
 
         self.chat.badge_changed.connect(self._chat_badge)
