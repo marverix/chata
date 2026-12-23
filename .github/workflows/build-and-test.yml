@@ -1,30 +1,43 @@
-name: CI
+name: Build and Test
 
 # Runs on pull requests and is reused by the release workflow, so a release is always built from
 # code that passed exactly the same checks.
 on:
   pull_request:
     branches: [master]
+
   workflow_call:
+    inputs:
+      matrix:
+        description: "Use this matrix"
+        type: string
+        default: '[{"os":"ubuntu-26.04","target":"linux-x86_64"},{"os":"windows-2025","target":"windows-x86_64"},{"os":"ubuntu-26.04-arm","target":"linux-aarch64"},{"os":"xcode-27","target":"macos-arm64"}]'
+
+    outputs:
+      matrix:
+        description: "The matrix used"
+        value: ${{ inputs.matrix }}
 
 permissions:
   contents: read
 
 jobs:
-  test:
+  build-and-test:
     name: Build and test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+
     strategy:
       fail-fast: false
       matrix:
-        # ARM64 Linux needs at least Ubuntu 24.04: PySide6 has no wheels for older glibc there.
-        os: [ubuntu-26.04, ubuntu-26.04-arm, macos-26, windows-2025]
+        include: ${{ fromJson(inputs.matrix)}}
+
+    runs-on: ${{ matrix.os }}
+
     env:
       QT_QPA_PLATFORM: offscreen
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
 
