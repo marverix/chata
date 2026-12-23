@@ -137,6 +137,9 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 - "Use" on a model selects it and starts the server (`MainWindow._use_model`); a running or starting server is
   restarted only after a confirmation. A finished download does not change the selected model while the server
   is busy, so the selected model is always the one being served.
+- **Buttons that run the same flow look the same, on every page: same icon (and same color).** Starting the server is
+  "play" (`Start server` on the dashboard and in the chat banner, `Use` on a model), stopping it is "close", opening
+  the chat is the "chat" icon of the navigation. When adding a button, check whether its flow already has one.
 - **Only font weights 400 and 700 work.** Qt maps 600 to ExtraLight, and the variable Nunito rendered 700 too
   light, so `assets/fonts/` holds static Regular/Bold instances (OFL, license file included). New assets
   must be listed in `packaging/chata.spec` `datas`.

@@ -232,6 +232,7 @@ class ChatPage(QWidget):
         self.banner_btn = QPushButton(self.tr("Start server"))
         self.banner_btn.clicked.connect(start_server)
         theme.set_tone(self.banner_btn, "go")
+        self.banner_btn.setIcon(icons.icon("play", theme.BG))
         brow.addWidget(self.banner_label, 1)
         brow.addWidget(self.banner_btn)
 

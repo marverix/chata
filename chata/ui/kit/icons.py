@@ -24,7 +24,6 @@ PATHS = {
     "chevron": '<path d="m6 9 6 6 6-6"/>',
     "check": '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
     "search": '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
-    "stop": '<rect x="6.5" y="6.5" width="11" height="11" rx="3"/>',
     "play": '<path d="M8 5.5v13l10.5-6.5L8 5.5Z"/>',
     "download": '<path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/>',
     "plus": '<path d="M12 5v14M5 12h14"/>',
