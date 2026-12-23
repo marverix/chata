@@ -40,7 +40,7 @@ uv run --group build pyinstaller --noconfirm packaging/chata.spec   # result in 
 
 ## CI and releases
 
-- Pull requests to `master` are built and tested (`.github/workflows/ci.yml`).
+- Pull requests to `master` are built and tested (`.github/workflows/build-and-test.yml`).
 - A push to `master` runs the tests, computes the next version from
   [Conventional Commits](https://www.conventionalcommits.org/), creates a GitHub release and attaches builds for Linux
   (x86-64 and ARM64), macOS (Apple silicon) and Windows (`.github/workflows/release.yml`).

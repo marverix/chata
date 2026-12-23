@@ -229,7 +229,9 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
   `BREAKING CHANGE:`). The release version is computed from them by `cdqag/action-semver@v2`
   (needs `fetch-depth: 0`); every other type is a patch bump, `feat` is minor, breaking is major. Non
   conventional commits only produce a warning (the history before the first release has some).
-- `ci.yml` builds and tests pull requests and is also called by `release.yml`. A push to `master` runs
+- `build-and-test.yml` tests pull requests and is also called by `release.yml`. Its `matrix` job is the one list of
+  platforms, used for the tests and the release binaries (not a `workflow_call` input: `inputs` are empty on pull
+  requests). A push to `master` runs
   test → next version → `gh release create` → matrix build (Linux x86-64 and ARM64, macOS ARM64, Windows) → archives uploaded to that
   release. Nothing is committed back, so there is no loop; the version is stamped into
   `chata/_version.py` on the runner only.

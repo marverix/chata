@@ -23,6 +23,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0  # the action reads the whole history since the last release
 
       - name: Determine the version
         id: semver
@@ -34,11 +36,10 @@ jobs:
         env:
           NEW_VERSION: ${{ steps.semver.outputs.new-version }}
           GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG="v${NEW_VERSION}"
-          gh release create "$TAG"
+        run: >
+          gh release create "v${NEW_VERSION}"
           --target "${GITHUB_SHA}"
-          --title "$TAG"
+          --title "v${NEW_VERSION}"
           --generate-notes
 
     outputs:
