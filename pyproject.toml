@@ -36,4 +36,4 @@ module-root = ""
 wheel-exclude = ["**/__tests__/**"]
 
 [tool.pytest.ini_options]
-testpaths = ["chata"]
+testpaths = ["chata", "packaging"]
