@@ -13,6 +13,7 @@
 | [Configuration and data](configuration.md) | Settings, files, privacy |
 | [Troubleshooting](troubleshooting.md) | Common problems and their fixes |
 | [Development](development.md) | Layout, tests, translations, releases |
+| [Roadmap](roadmap.md) | Ideas for what comes next |
 
 The screenshots show demo conversations.
 
