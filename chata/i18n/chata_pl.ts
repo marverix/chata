@@ -4,79 +4,97 @@
 <context>
     <name>App</name>
     <message>
-        <location filename="../app.py" line="21"/>
-        <source>Chata currently supports Windows and Linux only.</source>
-        <translation>Chata obsługuje obecnie tylko Windows i Linuksa.</translation>
+        <location filename="../app.py" line="22"/>
+        <source>Chata runs on Windows, Linux and macOS only.</source>
+        <translation>Chata działa tylko na Windows, Linuksie i macOS.</translation>
     </message>
     <message>
         <location filename="../app.py" line="23"/>
-        <source>Chata runs models with Intel OpenVINO and needs an Intel processor.
-Detected: %1</source>
-        <translation>Chata uruchamia modele przez Intel OpenVINO i wymaga procesora Intel.
-Wykryto: %1</translation>
+        <source>On a Mac, Chata needs Apple silicon; Intel Macs are not supported.</source>
+        <translation>Na Macu Chata wymaga procesora Apple silicon; Maki z procesorem Intel nie są obsługiwane.</translation>
+    </message>
+    <message>
+        <location filename="../app.py" line="24"/>
+        <source>Windows on ARM is not supported: OpenVINO is not available for it.</source>
+        <translation>Windows na ARM nie jest obsługiwany: OpenVINO nie jest na niego dostępne.</translation>
+    </message>
+    <message>
+        <location filename="../app.py" line="25"/>
+        <source>This processor architecture is not supported.</source>
+        <translation>Ta architektura procesora nie jest obsługiwana.</translation>
     </message>
     <message>
         <location filename="../app.py" line="26"/>
+        <source>On x86 computers Chata needs an Intel processor.</source>
+        <translation>Na komputerach x86 Chata wymaga procesora Intel.</translation>
+    </message>
+    <message>
+        <location filename="../app.py" line="28"/>
+        <source>Detected: %1</source>
+        <translation>Wykryto: %1</translation>
+    </message>
+    <message>
+        <location filename="../app.py" line="32"/>
         <source>This computer is too weak to run even a small language model.</source>
         <translation>Ten komputer jest za słaby, by uruchomić nawet mały model językowy.</translation>
     </message>
     <message>
-        <location filename="../app.py" line="37"/>
+        <location filename="../app.py" line="43"/>
         <source>Checking your hardware…</source>
         <translation>Sprawdzam sprzęt…</translation>
     </message>
     <message>
-        <location filename="../app.py" line="83"/>
+        <location filename="../app.py" line="89"/>
         <source>Open Chata</source>
         <translation>Otwórz Chatę</translation>
     </message>
     <message>
-        <location filename="../app.py" line="84"/>
+        <location filename="../app.py" line="90"/>
         <source>Open chat</source>
         <translation>Otwórz czat</translation>
     </message>
     <message>
-        <location filename="../app.py" line="86"/>
+        <location filename="../app.py" line="92"/>
         <source>Quit</source>
         <translation>Zakończ</translation>
     </message>
     <message>
-        <location filename="../app.py" line="90"/>
+        <location filename="../app.py" line="96"/>
         <source>Server: running</source>
         <translation>Serwer: działa</translation>
     </message>
     <message>
-        <location filename="../app.py" line="91"/>
+        <location filename="../app.py" line="97"/>
         <source>Server: starting…</source>
         <translation>Serwer: startuje…</translation>
     </message>
     <message>
-        <location filename="../app.py" line="92"/>
+        <location filename="../app.py" line="98"/>
         <source>Server: failed</source>
         <translation>Serwer: błąd</translation>
     </message>
     <message>
-        <location filename="../app.py" line="93"/>
+        <location filename="../app.py" line="99"/>
         <source>Server: stopped</source>
         <translation>Serwer: zatrzymany</translation>
     </message>
     <message>
-        <location filename="../app.py" line="97"/>
+        <location filename="../app.py" line="103"/>
         <source>Stop server</source>
         <translation>Zatrzymaj serwer</translation>
     </message>
     <message>
-        <location filename="../app.py" line="97"/>
+        <location filename="../app.py" line="103"/>
         <source>Start server</source>
         <translation>Uruchom serwer</translation>
     </message>
     <message>
-        <location filename="../app.py" line="111"/>
+        <location filename="../app.py" line="117"/>
         <source>The answer is ready: %1</source>
         <translation>Odpowiedź jest gotowa: %1</translation>
     </message>
     <message>
-        <location filename="../app.py" line="112"/>
+        <location filename="../app.py" line="118"/>
         <source>The model could not answer: %1</source>
         <translation>Model nie zdołał odpowiedzieć: %1</translation>
     </message>

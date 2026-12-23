@@ -28,13 +28,13 @@ Edit it while Chata is closed, and keep the other entries.
 
 ## Where files live
 
-| What | Linux | Windows |
-|---|---|---|
-| Settings | `~/.config/chata/settings.json` | `%LOCALAPPDATA%\chata\chata\` |
-| Chats and image copies | `~/.local/share/chata/` | `%LOCALAPPDATA%\chata\chata\` |
-| Models and caches | `~/.cache/chata/` | `%LOCALAPPDATA%\chata\chata\Cache\` |
+| What | Linux | macOS | Windows |
+|---|---|---|---|
+| Settings | `~/.config/chata/settings.json` | `~/Library/Application Support/chata/` | `%LOCALAPPDATA%\chata\chata\` |
+| Chats and image copies | `~/.local/share/chata/` | `~/Library/Application Support/chata/` | `%LOCALAPPDATA%\chata\chata\` |
+| Models and caches | `~/.cache/chata/` | `~/Library/Caches/chata/` | `%LOCALAPPDATA%\chata\chata\Cache\` |
 
-The settings file holds your keys as plain text; on Linux only your user can read it. Do not share it.
+The settings file holds your keys as plain text; on Linux and macOS only your user can read it. Do not share it.
 
 ## What leaves your computer
 

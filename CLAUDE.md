@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Guidance for Claude Code (and humans) working on **Chata**: a small cross-platform tray app that
-runs a local LLM on Intel hardware via OpenVINO and serves it over an OpenAI-compatible API,
+runs a local LLM via OpenVINO (Intel x86-64, Apple silicon, ARM64 Linux) and serves it over an OpenAI-compatible API,
 plus a minimal chat window. See `README.md` for the user-facing overview and `docs/`
 for the guides; update them (and the screenshots in `docs/images/`) when behavior or the look changes.
 
@@ -56,7 +56,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 | `core/paths.py` | Per-user dirs via `platformdirs` |
 | `core/settings.py` | JSON settings (HF token, language, port, search engine and key...) |
 | `core/launch.py` | How child processes start (`python -m ...` from source, `--chata-module` when frozen) |
-| `system/hardware.py` | Detect CPU vendor, RAM, OpenVINO devices, memory bandwidth. Intel-only gate (`is_intel`, `is_supported_os`) |
+| `system/hardware.py` | Detect CPU, RAM, OpenVINO devices, memory bandwidth; which platforms are supported (`unsupported_platform`) |
 | `system/estimate.py` | Capacity model: what fits, expected tokens/s, `comfortable_max_params` |
 | `models/hf.py` | Hugging Face search (OpenVINO org by default), name parsing, filters/sorts |
 | `models/downloader.py` | Cache layout, manifest, size/hash verification, repair, delete |
@@ -230,7 +230,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
   (needs `fetch-depth: 0`); every other type is a patch bump, `feat` is minor, breaking is major. Non
   conventional commits only produce a warning (the history before the first release has some).
 - `ci.yml` builds and tests pull requests and is also called by `release.yml`. A push to `master` runs
-  test → next version → `gh release create` → matrix build (Linux, Windows) → archives uploaded to that
+  test → next version → `gh release create` → matrix build (Linux x86-64 and ARM64, macOS ARM64, Windows) → archives uploaded to that
   release. Nothing is committed back, so there is no loop; the version is stamped into
   `chata/_version.py` on the runner only.
 - The binary is a PyInstaller **one-folder** build (`packaging/chata.spec`), not one file: the app starts
@@ -257,7 +257,11 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
   real per-user files (a settings save once could have overwritten a real token).
 - Secrets: the HF and LangSearch keys are stored in plain JSON with mode 0600. Never log them or pass them on a
   command line; the download child receives it through the `HF_TOKEN` environment variable.
-- Platforms: Windows and Linux. macOS is not supported yet (Intel-only app). Keep paths via
+- Platforms: Linux and Windows on Intel x86-64, Apple silicon macOS (14+), ARM64 Linux (glibc 2.39+, because of
+  PySide6). Intel Macs and Windows on ARM are refused (`hardware.unsupported_platform`). macOS and ARM64 Linux run
+  on the CPU only and have only been checked by unit tests and CI, not on a real machine; on macOS the hidden
+  window returns through the Dock (`app.py`), and `platform.processor()` must not be used (it starts `uname`).
+  Keep paths via
   `platformdirs` (`core/paths.py`), never hard-code `~/.cache`.
 
 ## Testing in sandboxes and CI
@@ -280,7 +284,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 - Conversion of non-OpenVINO models (optimum-intel export) is not implemented; only ready
   `OpenVINO/*` and compatible repos can be downloaded.
 - Resume after a cancelled download is not verified.
-- Packaging: PyInstaller folders only (no installer, no code signing). Windows and macOS are untested;
+- Packaging: PyInstaller folders only (no installer, no code signing). Windows, macOS and ARM64 Linux are untested on real machines;
   Linux needs `libxcb-cursor0` installed. Builds are ~430 MB because OpenVINO is bundled whole.
 - Cold prefill of a ~7k-token prompt takes ~50 s on the Iris Xe with a 2.6B model; only the
   first turn pays it (prefix cache), a smaller tool set in the client helps.

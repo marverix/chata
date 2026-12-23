@@ -4,9 +4,10 @@
 
 | Problem | What to do |
 |---|---|
-| Chata says it needs an Intel processor | Other processors are not supported. |
+| Chata refuses to start on this computer | See the supported systems in [Installation](installation.md#what-you-need). |
+| macOS says the app cannot be opened | See [macOS installation](installation.md#macos). |
 | The window does not open on Linux (xcb error) | `sudo apt install libxcb-cursor0` |
-| No GPU under **Run on** | Install the Intel compute runtime (`intel-opencl-icd`) and restart Chata. |
+| No GPU under **Run on** | On macOS and ARM64 only the CPU is used. On x86 Linux install the Intel compute runtime (`intel-opencl-icd`) and restart Chata. |
 | No tray icon on GNOME | Enable an AppIndicator extension. |
 | The server turns red | Read the output on the dashboard. Run **Verify / repair** on the model; try a smaller one. |
 | The port is already in use | Change `port` in the [settings file](configuration.md#the-settings-file). |

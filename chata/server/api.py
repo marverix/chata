@@ -476,12 +476,17 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--model-dir", required=True)
     p.add_argument("--model-id", required=True)
-    p.add_argument("--device", default="GPU")
+    p.add_argument("--device", help="OpenVINO device; default: GPU if there is one, else CPU")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8000)
     a = p.parse_args()
     # The model loads before the port opens, so a reachable /health means "ready".
-    uvicorn.run(build_app(a.model_dir, a.model_id, a.device), host=a.host, port=a.port)
+    device = a.device
+    if not device:
+        import openvino
+
+        device = "GPU" if "GPU" in openvino.Core().available_devices else "CPU"
+    uvicorn.run(build_app(a.model_dir, a.model_id, device), host=a.host, port=a.port)
 
 
 if __name__ == "__main__":

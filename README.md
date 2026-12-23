@@ -1,17 +1,17 @@
 <p align="center">
-  <img src="docs/images/banner.png" alt="Chata: a local AI that lives on your Intel computer" width="100%">
+  <img src="docs/images/banner.png" alt="Chata: a local AI that lives on your own computer" width="100%">
 </p>
 
 <p align="center">
   <a href="https://github.com/marverix/chata/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/marverix/chata?style=flat-square"></a>
   <a href="https://github.com/marverix/chata/actions/workflows/release.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/marverix/chata/release.yml?branch=master&style=flat-square"></a>
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square"></a>
-  <img alt="Platforms: Linux and Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey?style=flat-square">
+  <img alt="Platforms: Linux, macOS and Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey?style=flat-square">
   <img alt="Python 3.14+" src="https://img.shields.io/badge/python-3.14%2B-3776AB?style=flat-square">
 </p>
 
 <p align="center">
-  <b>Chata</b> is a small tray app that runs a large language model on your own Intel hardware with
+  <b>Chata</b> is a small tray app that runs a large language model on your own computer (Intel or ARM64) with
   <a href="https://github.com/openvinotoolkit/openvino.genai">OpenVINO</a>, gives you a chat window,
   and serves the model over an OpenAI-compatible API.
 </p>
@@ -42,16 +42,24 @@
 
 ## Requirements
 
-- An **Intel** processor (Chata refuses to start on other vendors).
-- **Linux** or **Windows**. macOS is not supported. The Windows build has not been tested on a real Windows machine yet.
+| System | Processor | Runs on |
+|---|---|---|
+| Linux x86-64 | Intel | CPU, Intel GPU |
+| Windows x86-64 | Intel | CPU, Intel GPU |
+| macOS 14 or newer | Apple silicon | CPU only |
+| Linux ARM64 (glibc 2.39+, e.g. Ubuntu 24.04) | any 64-bit ARM | CPU only |
+
+Intel Macs, Windows on ARM and other x86 processors are not supported. Only Linux x86-64 has been tried on a
+real computer; the macOS, Linux ARM64 and Windows versions have not been.
+
 - At least 4 GB of RAM; 16 GB or more is much more comfortable.
 - Disk space for models (roughly 0.5 to 10 GB each).
 
 ## Quick start
 
 **Ready-made build.** Download the archive for your system from the
-[releases page](https://github.com/marverix/chata/releases), unpack it and run `chata` (`chata.exe` on Windows).
-On Linux also install `libxcb-cursor0`.
+[releases page](https://github.com/marverix/chata/releases), unpack it and run it
+(see [Installation](docs/installation.md)). On Linux also install `libxcb-cursor0`.
 
 **From source** (Python 3.14+ and [uv](https://docs.astral.sh/uv/)):
 
