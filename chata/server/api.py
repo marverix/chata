@@ -113,7 +113,7 @@ def load_pipeline(model_dir: str, device: str):
 def create_pipeline(model_dir: str, device: str):
     """Chunked prefill plus a prefix cache, or a plain pipeline if the model does not support them.
 
-    A single huge prefill (opencode sends thousands of tokens of prompt and tool definitions) can
+    A single huge prefill (a client may send thousands of tokens of prompt and tool definitions) can
     exceed the i915 GPU hang timeout on an iGPU: the driver resets, the pipeline is left broken and
     every later request fails. Chunking avoids that; the prefix cache means the unchanged system
     prompt is not processed again on every turn.

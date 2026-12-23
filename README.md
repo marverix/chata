@@ -1,55 +1,103 @@
-# Chata
+<p align="center">
+  <img src="docs/images/banner.png" alt="Chata: a local AI that lives on your Intel computer" width="100%">
+</p>
 
-A small tray app that runs a local LLM on Intel hardware (OpenVINO) and serves it
-over an OpenAI-compatible API. Includes a minimal chat window.
+<p align="center">
+  <a href="https://github.com/marverix/chata/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/marverix/chata?style=flat-square"></a>
+  <a href="https://github.com/marverix/chata/actions/workflows/release.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/marverix/chata/release.yml?branch=master&style=flat-square"></a>
+  <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square"></a>
+  <img alt="Platforms: Linux and Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey?style=flat-square">
+  <img alt="Python 3.14+" src="https://img.shields.io/badge/python-3.14%2B-3776AB?style=flat-square">
+</p>
 
-Supports Windows and Linux on Intel processors. macOS is not supported yet.
+<p align="center">
+  <b>Chata</b> is a small tray app that runs a large language model on your own Intel hardware with
+  <a href="https://github.com/openvinotoolkit/openvino.genai">OpenVINO</a>, gives you a chat window,
+  and serves the model over an OpenAI-compatible API.
+</p>
 
-## Run
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#features">Features</a> ·
+  <a href="docs/README.md">Documentation</a> ·
+  <a href="docs/api.md">API</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/chat.png" alt="The Chata chat window with an answer that cites a web source" width="90%">
+</p>
+
+## Features
+
+| | |
+|---|---|
+| **Knows your machine** | Detects the processor, memory and GPU, and estimates which models will run comfortably and how fast. |
+| **Model library** | Search Hugging Face, download with progress and cancel, verify files, start a model with one click. |
+| **Chat** | Saved conversations, Markdown tables and lists, collapsible reasoning. |
+| **Images** | Attach, paste or drop pictures when the model can see (vision-language models). |
+| **Web search, on your terms** | Allow Wikipedia and/or LangSearch; the model decides when to search and cites its sources. |
+| **Stays out of the way** | Lives in the tray, shows when an answer is being written, and notifies you when it is ready. |
+| **Local API** | `http://127.0.0.1:8000/v1`, compatible with the OpenAI chat completions format, with streaming and tool calls. |
+| **Two languages** | English and Polish. |
+
+## Requirements
+
+- An **Intel** processor (Chata refuses to start on other vendors).
+- **Linux** or **Windows**. macOS is not supported. The Windows build has not been tested on a real Windows machine yet.
+- At least 4 GB of RAM; 16 GB or more is much more comfortable.
+- Disk space for models (roughly 0.5 to 10 GB each).
+
+## Quick start
+
+**Ready-made build.** Download the archive for your system from the
+[releases page](https://github.com/marverix/chata/releases), unpack it and run `chata` (`chata.exe` on Windows).
+On Linux also install `libxcb-cursor0`.
+
+**From source** (Python 3.14+ and [uv](https://docs.astral.sh/uv/)):
+
 ```bash
+git clone https://github.com/marverix/chata.git
+cd chata
 uv sync
 uv run chata
 ```
-Models are cached in the per-user cache dir (`~/.cache/chata/models` on Linux).
-The model search lists OpenVINO text models and vision-language models such as Qwen3.5. For those, the chat lets you attach images.
-Settings and chat sessions live in the per-user config and data dirs.
 
-## Download
-Ready-to-run builds are attached to every [release](https://github.com/marverix/chata/releases): unpack
-`chata-<version>-linux-x86_64.tar.gz` or `chata-<version>-windows-x86_64.zip` and start `chata` (`chata.exe`).
-On Linux the Qt interface needs `libxcb-cursor0` (`sudo apt install libxcb-cursor0`).
+Then open **Models**, download a model marked *Comfortable*, and press **Use**.
+The full walkthrough is in [Getting started](docs/getting-started.md).
 
-## Releases and CI
-- Pull requests to `master` are built and tested (`.github/workflows/ci.yml`).
-- A merge to `master` runs the same checks, then works out the next version from
-  [Conventional Commits](https://www.conventionalcommits.org/) (`cdqag/action-semver@v2`), creates the GitHub
-  release and attaches PyInstaller builds for Linux and Windows (`.github/workflows/release.yml`).
-- Use commit messages like `feat: ...`, `fix: ...`, and `feat!: ...` or a `BREAKING CHANGE:` footer for a
-  major bump. With squash merges the pull request title becomes the commit message, so write it that way.
-- Local build: `uv run --group build pyinstaller --noconfirm packaging/chata.spec` (result in `dist/chata`).
+## Screenshots
 
-## Web search in the chat
-Open the tools menu (wrench button next to Send) and allow Wikipedia and/or LangSearch. The model then decides
-itself when to search and where; Chata lists the sources under the answer. Wikipedia works without a key
-(encyclopedic knowledge only); LangSearch (free API key from Settings, no card) covers the whole web. Your
-message text is sent only to the engines you allowed.
+| Dashboard | Models |
+|---|---|
+| <img src="docs/images/dashboard.png" alt="Dashboard: hardware, server state and estimate"> | <img src="docs/images/models.png" alt="Models: installed models and search results with speed estimates"> |
 
-## Translations
-Qt Linguist (`.ts` sources, compiled `.qm` are committed). To update or add a language:
+| Images in the chat | Settings |
+|---|---|
+| <img src="docs/images/chat-images.png" alt="A conversation about an attached picture"> | <img src="docs/images/settings.png" alt="Settings: language, web search key, images, Hugging Face token"> |
+
+## API
+
+<img src="docs/images/banner-api.png" alt="One local server, any OpenAI-compatible client" width="100%">
+
 ```bash
-uv run pyside6-lupdate $(find chata -name '*.py') -no-obsolete -ts chata/i18n/chata_<locale>.ts
-uv run pyside6-linguist chata/i18n/chata_<locale>.ts      # translate
-uv run pyside6-lrelease chata/i18n/chata_<locale>.ts -qm chata/i18n/chata_<locale>.qm
+curl http://127.0.0.1:8000/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"messages": [{"role": "user", "content": "Hello!"}]}'
 ```
-Source language is English (US); `chata_pl` is Polish.
 
-## Layout
-- `system/`: `hardware.py`, `estimate.py`: detection and capacity estimates (pure logic, tested)
-- `models/`: `hf.py`, `downloader.py`: model search, download, integrity checks
-- `server/`: the OpenAI-compatible server, run as a subprocess by `ui/server_manager.py`
-- `ui/`: pages (`ui/pages/`), look and widgets (`ui/kit/`), the main window; `app.py` builds the tray
+See the [API guide](docs/api.md) for streaming, images, tools and limits.
 
-## Tests
-```bash
-uv run pytest
-```
+## Privacy
+
+Models run on your computer and conversations are stored there. Chata goes online to search for and download
+models on Hugging Face, and to search the web **only** with the engines you allowed in the chat's tools menu.
+Details: [Configuration and data](docs/configuration.md#what-leaves-your-computer).
+
+## Contributing
+
+See [Development](docs/development.md) for the layout, tests, translations and releases.
+
+## License
+
+[Apache 2.0](LICENSE). Model logos belong to their owners and are only used to identify models. The bundled
+Nunito font is under the SIL Open Font License. Each model has its own license; check it on Hugging Face.

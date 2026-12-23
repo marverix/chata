@@ -2,7 +2,8 @@
 
 Guidance for Claude Code (and humans) working on **Chata**: a small cross-platform tray app that
 runs a local LLM on Intel hardware via OpenVINO and serves it over an OpenAI-compatible API,
-plus a minimal chat window. See `README.md` for the user-facing overview.
+plus a minimal chat window. See `README.md` for the user-facing overview and `docs/`
+for the guides; update them (and the screenshots in `docs/images/`) when behavior or the look changes.
 
 ## Language
 
@@ -91,7 +92,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 - **The server handles one generation at a time** (pipeline lock). A client that disconnects must
   stop its generation (`abandoned` event + `StreamingStatus.STOP`), otherwise every later request
   queues behind it.
-- **Never prefill a long prompt in one pass on an iGPU.** opencode sends thousands of tokens per
+- **Never prefill a long prompt in one pass on an iGPU.** API clients may send thousands of tokens per
   request; one big prefill exceeds the i915 hang timeout (`dmesg`: `Fence expiration time out`), the
   GPU resets, OpenCL reports `CL_OUT_OF_RESOURCES` / `clWaitForEvents -14`, and the pipeline stays
   broken. `server.load_pipeline` uses chunked prefill (`dynamic_split_fuse`) plus a prefix cache,
@@ -103,8 +104,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
   both pipeline tags. Images: see "Images in the chat" below. Checked on Qwen3.5-0.8B (CPU) and Qwen3.5-4B-int4 (iGPU:
   chat, tools, reasoning, 6k-token prompt without a GPU reset); other families are untested.
 - **Errors must reach the client.** A generation exception becomes an SSE `error` event (or HTTP 500),
-  never an empty reply: opencode reports an empty reply as "Response remained empty after two
-  continuations", which hides the real cause.
+  never an empty reply: a client can only report that the response was empty, which hides the real cause.
 - **Greedy decoding makes small models loop forever.** Qwen3.5's `generation_config.json` sets no sampling,
   so it was decoded greedily and repeated its reasoning until the token cap. `server.apply_default_sampling`
   switches such a config to Qwen's recommended sampling (with `presence_penalty`), unless the model's own
@@ -112,7 +112,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
   stops a reply whose tail is one block repeated; the server reports `finish_reason: "length"` plus
   `chata_stop: "repetition"`, and the chat shows its own notice. Both are tuned on Qwen3.5-0.8B only.
 - **Streaming responses must send bytes regularly.** While the prompt is being processed the server
-  emits `: keepalive` comments; clients (opencode) time out on silence.
+  emits `: keepalive` comments; clients time out on silence.
 - **Tool calls**: pass `tools` to the chat template via `ChatHistory.set_tools`, and keep
   `assistant.tool_calls` / `tool` messages in the history (`server.clean`). Models write calls as
   text in their own syntax; `toolcalls.FORMATS` has one entry per syntax (Hermes/Qwen JSON, Qwen XML, LFM
@@ -171,7 +171,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 ## Reasoning and Markdown in the chat
 
 - The server sends reasoning as `reasoning_content` deltas, separate from `content` (DeepSeek style;
-  opencode understands it). Some templates write `<think>` into the prompt themselves, so the reply has
+  many clients understand it). Some templates write `<think>` into the prompt themselves, so the reply has
   only `</think>`; `server.opens_thinking` detects that from the rendered prompt.
 - Sessions store replies as `<think>…</think>answer` (`reasoning.compose`); `split_stored` also reads
   older messages that have a bare `</think>`.
@@ -266,11 +266,11 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 - The OpenVINO CPU device works without a GPU; a small model such as `LiquidAI/LFM3-1.7B`
   exported with int4 weights is enough for end-to-end server tests
   (`fastapi.testclient.TestClient(build_app(dir, id, "CPU"))`). On a machine with a real iGPU, test
-  with `--device GPU` and a captured opencode request (a logging proxy between opencode and the
+  with `--device GPU` and a captured client request (a logging proxy between the client and the
   server shows exactly what is sent and returned).
 - Long prompts are slow on CPU. Always cap `max_tokens` in tests and set a timeout.
 - The server logs one line per request and one per completion (time to first token, tok/s) to
-  stderr. Use them when diagnosing "the server is silent" reports; opencode sends several thousand
+  stderr. Use them when diagnosing "the server is silent" reports; tool-using clients send several thousand
   tokens of system prompt and tool definitions per request, so prefill dominates.
 
 ## Known gaps
@@ -282,7 +282,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 - Resume after a cancelled download is not verified.
 - Packaging: PyInstaller folders only (no installer, no code signing). Windows and macOS are untested;
   Linux needs `libxcb-cursor0` installed. Builds are ~430 MB because OpenVINO is bundled whole.
-- Cold prefill of a ~7k-token opencode prompt takes ~50 s on the Iris Xe with a 2.6B model; only the
-  first turn pays it (prefix cache), but shrinking opencode's tool set would help.
+- Cold prefill of a ~7k-token prompt takes ~50 s on the Iris Xe with a 2.6B model; only the
+  first turn pays it (prefix cache), a smaller tool set in the client helps.
 - Server stderr is not shown in the GUI.
 - The tray icon on GNOME needs an AppIndicator extension.
