@@ -31,7 +31,7 @@ jobs:
             {"os":"ubuntu-26.04","target":"linux-x86_64"},
             {"os":"windows-2025","target":"windows-x86_64"},
             {"os":"ubuntu-26.04-arm","target":"linux-aarch64"},
-            {"os":"xcode-27","target":"macos-arm64"}
+            {"os":"macos-26","target":"macos-arm64"}
           ]'
             echo 'END'
           } >> "$GITHUB_OUTPUT"
