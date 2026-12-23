@@ -248,6 +248,9 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 - Children of a frozen app are started as `chata --chata-module chata.server ...` (`core/launch.py`). Any new
   child process must go through `launch.command`, and any module started that way must be listed in
   `hiddenimports` (a package such as `chata.server` needs its `__main__` and the modules it imports by name) in the spec, because nothing imports it statically.
+- On macOS the spec first repairs the OpenVINO libraries (`packaging/macho.py`): TBB and hwloc have bytes after their
+  signature, which makes `install_name_tool` and therefore PyInstaller fail. The pull request checks do not build
+  binaries, so a packaging problem only shows in the release run.
 - The smoke test in the workflow runs those entry points and a Qt import from the built binary. Keep it
   when changing the spec; a build that merely exists can still fail at start.
 - The Windows build is windowed (no console); `launch._restore_std_streams` gives children their stdout

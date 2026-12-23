@@ -3,11 +3,20 @@
 # and a one-file build would unpack its (very large) OpenVINO libraries again for every one of them.
 import os
 import sys
+from importlib.util import find_spec
+from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 datas, binaries, hiddenimports = [("../chata/i18n", "chata/i18n"), ("../chata/assets", "chata/assets")], [], []
-for package in ("openvino", "openvino_genai", "openvino_tokenizers"):
+PACKAGES = ("openvino", "openvino_genai", "openvino_tokenizers")
+if sys.platform == "darwin":  # before anything is collected, see macho.py
+    sys.path.insert(0, SPECPATH)
+    import macho
+
+    for package in PACKAGES:
+        print(f"repaired in {package}: {macho.repair(Path(find_spec(package).origin).parent)}")
+for package in PACKAGES:
     pkg_datas, pkg_binaries, pkg_hidden = collect_all(package)
     datas += pkg_datas
     binaries += pkg_binaries
