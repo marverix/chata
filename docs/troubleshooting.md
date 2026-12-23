@@ -10,7 +10,7 @@
 | No GPU under **Run on** | On macOS and ARM64 only the CPU is used. On x86 Linux install the Intel compute runtime (`intel-opencl-icd`) and restart Chata. |
 | No tray icon on GNOME | Enable an AppIndicator extension. |
 | The server turns red | Read the output on the dashboard. Run **Verify / repair** on the model; try a smaller one. |
-| The port is already in use | Change `port` in the [settings file](configuration.md#the-settings-file). |
+| The port is already in use | In [Settings](configuration.md#settings-page) pick another fixed port, or the random one. |
 | The first answer takes long | A long conversation or a big picture has to be read first; this is slow on small GPUs. |
 | Answers are slow | Choose a smaller or `int4` model and close memory-hungry programs. |
 | The model never searches | Small models often do not. Ask for it explicitly, and check the tools menu. |

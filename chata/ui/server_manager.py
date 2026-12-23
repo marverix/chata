@@ -2,9 +2,9 @@
 import urllib.request
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QProcess, QTimer, Signal
+from PySide6.QtCore import QCoreApplication, QObject, QProcess, QTimer, Signal
 
-from chata.core import launch
+from chata.core import launch, network
 
 STOPPED, STARTING, RUNNING, FAILED = "stopped", "starting", "running", "failed"
 
@@ -16,6 +16,7 @@ class ServerManager(QObject):
         super().__init__(parent)
         self.state = STOPPED
         self.port = 8000
+        self.host = network.LOCAL_HOST  # what the server is bound to; we reach it through localhost either way
         self.model_id = ""
         self.device = ""
         self.last_output = ""
@@ -27,21 +28,41 @@ class ServerManager(QObject):
     def base_url(self) -> str:
         return f"http://127.0.0.1:{self.port}/v1"
 
-    def start(self, model_dir: Path, model_id: str, device: str, port: int) -> None:
+    @property
+    def on_network(self) -> bool:
+        return self.host == network.ALL_INTERFACES
+
+    def start(self, model_dir: Path, model_id: str, device: str, port: int | None, on_network: bool = False) -> None:
+        """`port` None means a random free one."""
         if self._proc is not None:
             return
-        self.port, self.model_id, self.device, self.last_output = port, model_id, device, ""
+        host = network.ALL_INTERFACES if on_network else network.LOCAL_HOST
+        # Checked first: with the port taken the health poll would be answered by whoever holds it.
+        if port is None:
+            port = network.random_free_port(host)
+        elif not network.port_is_free(port, host):
+            self._refuse(QCoreApplication.translate("ServerManager", "Port %1 is already in use.").replace("%1", str(port)))
+            return
+        if port is None:
+            self._refuse(QCoreApplication.translate("ServerManager", "No free port found."))
+            return
+        self.host, self.port, self.model_id, self.device, self.last_output = host, port, model_id, device, ""
         proc = QProcess(self)
         proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         proc.readyReadStandardOutput.connect(self._read)
         proc.finished.connect(self._finished)
         program, args = launch.command(
             "chata.server",
-            ["--model-dir", str(model_dir), "--model-id", model_id, "--device", device, "--port", str(port)])
+            ["--model-dir", str(model_dir), "--model-id", model_id, "--device", device,
+             "--host", host, "--port", str(port)])
         proc.start(program, args)
         self._proc = proc
         self._set(STARTING)
         self._timer.start()
+
+    def _refuse(self, reason: str) -> None:
+        self.last_output, self.state = reason, FAILED
+        self.state_changed.emit(FAILED)  # also when it had failed already
 
     def stop(self) -> None:
         if self._proc is None:

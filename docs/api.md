@@ -4,7 +4,9 @@
 
 ![One local server](images/banner-api.png)
 
-While the server runs, it listens on `http://127.0.0.1:8000/v1`. No API key is needed; clients that insist on
+While the server runs, it listens on `http://127.0.0.1:<port>/v1`. The dashboard shows the address. By default the
+port is a random free one between 51000 and 52000, new at every start; to point other programs at Chata, choose a
+fixed port in [Settings](configuration.md#settings-page). The examples below assume the fixed port 8000. No API key is needed; clients that insist on
 one accept any text.
 
 | Endpoint | Purpose |

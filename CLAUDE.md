@@ -55,6 +55,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 | `app.py` | GUI entry: `Launcher` (hardware detection, then window and tray) |
 | `core/paths.py` | Per-user dirs via `platformdirs` |
 | `core/settings.py` | JSON settings (HF token, language, port, search engine and key...) |
+| `core/network.py` | Bind address, the random port range, free port check |
 | `core/launch.py` | How child processes start (`python -m ...` from source, `--chata-module` when frozen) |
 | `system/hardware.py` | Detect CPU, RAM, OpenVINO devices, memory bandwidth; which platforms are supported (`unsupported_platform`) |
 | `system/estimate.py` | Capacity model: what fits, expected tokens/s, `comfortable_max_params` |
@@ -76,7 +77,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 | `ui/language.py` | Discover and install Qt translators |
 | `ui/main_window.py`, `ui/markdown.py`, `ui/workers.py` | Main window, Markdown rendering of the transcript, `Worker` thread |
 | `ui/pages/` | One module per tab: `dashboard`, `models`, `chat`, `settings` |
-| `ui/kit/` | Look and shared widgets: `theme` (colors, font, QSS), `icons` (line icons, status mark), `nav` (`NavStack`), `widgets` (`Card`, `chip`), `attachment_bar` (pictures waiting to be sent), `removable_list` (rows with a trash can on hover) |
+| `ui/kit/` | Look and shared widgets: `theme` (colors, font, QSS), `transcript` (chat bubbles), `icons` (line icons, status mark), `nav` (`NavStack`), `widgets` (`Card`, `chip`), `attachment_bar` (pictures waiting to be sent), `removable_list` (rows with a trash can on hover) |
 
 ## Rules that came from real bugs
 
@@ -164,7 +165,14 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
   the model name (word boundary, longest prefix, `ALIASES` for Mixtral and friends). To support a family, add a file (96 px,
   org avatar from the Hugging Face API `/api/organizations/<org>/avatar`) and, if needed, an alias. No logo: the line cube.
   The logos belong to their owners and are only used to identify the model.
-- Qt rich text has no rounded corners, so the user's chat message is a tinted table block (`markdown.user_bubble`).
+- The transcript is widgets, not one rich-text document (`ui/kit/transcript.py`): a bubble per message with an avatar,
+  the model's logo and name on replies. While a reply is written only its bubble changes (`ChatPage._update_live`);
+  do not rebuild the list per token. Every running stage shows `TypingDots`.
+- What a tool did stays in the reply: it is stored in the message's `meta` (with the model's name), never only shown
+  while running.
+- The server binds `127.0.0.1` unless the user ticks "all network interfaces"; it has no authentication, so keep that
+  off by default and keep the warning next to it. The port is random (51000-52000) unless fixed; the GUI checks it
+  is free first, or the health poll would be answered by another program.
 - `lupdate` does not see `self.tr()` inside f-strings; put the call in a variable first.
 - GUI changes were checked with offscreen screenshots only, not on a real desktop, HiDPI or Windows.
 

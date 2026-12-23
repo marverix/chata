@@ -37,7 +37,7 @@
 | **Images** | Attach, paste or drop pictures when the model can see (vision-language models). |
 | **Web search, on your terms** | Allow Wikipedia and/or LangSearch; the model decides when to search and cites its sources. |
 | **Stays out of the way** | Lives in the tray, shows when an answer is being written, and notifies you when it is ready. |
-| **Local API** | `http://127.0.0.1:8000/v1`, compatible with the OpenAI chat completions format, with streaming and tool calls. |
+| **Local API** | `http://127.0.0.1:<port>/v1` (random port, or a fixed one you choose), compatible with the OpenAI chat completions format, with streaming and tool calls. |
 | **Two languages** | English and Polish. |
 
 ## Requirements
@@ -88,6 +88,7 @@ The full walkthrough is in [Getting started](docs/getting-started.md).
 <img src="docs/images/banner-api.png" alt="One local server, any OpenAI-compatible client" width="100%">
 
 ```bash
+# with the fixed port 8000 set in Settings
 curl http://127.0.0.1:8000/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{"messages": [{"role": "user", "content": "Hello!"}]}'

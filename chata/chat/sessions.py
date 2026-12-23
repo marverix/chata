@@ -1,7 +1,7 @@
 import json
 import sqlite3
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from chata.chat import attachments
 from chata.core.paths import data_dir
@@ -19,6 +19,7 @@ class Message:
     role: str
     content: str
     images: tuple[str, ...] = ()  # paths of attached images (user messages)
+    meta: dict = field(default_factory=dict)  # replies: "model" that answered, "tools" it used
 
 
 class SessionStore:
@@ -39,6 +40,9 @@ class SessionStore:
         if "images" not in columns:  # databases from before images could be attached
             self.db.execute("ALTER TABLE messages ADD COLUMN images TEXT NOT NULL DEFAULT ''")
             self.db.commit()
+        if "meta" not in columns:  # databases from before replies remembered their model and tools
+            self.db.execute("ALTER TABLE messages ADD COLUMN meta TEXT NOT NULL DEFAULT ''")
+            self.db.commit()
 
     def create(self, title: str = "") -> int:
         now = time.time()
@@ -54,15 +58,18 @@ class SessionStore:
 
     def messages(self, session_id: int) -> list[Message]:
         rows = self.db.execute(
-            "SELECT role, content, images FROM messages WHERE session_id = ? ORDER BY id", (session_id,)
+            "SELECT role, content, images, meta FROM messages WHERE session_id = ? ORDER BY id", (session_id,)
         )
-        return [Message(role, content, tuple(json.loads(images)) if images else ()) for role, content, images in rows]
+        return [Message(role, content, tuple(json.loads(images)) if images else (), json.loads(meta) if meta else {})
+                for role, content, images, meta in rows]
 
-    def add(self, session_id: int, role: str, content: str, images: tuple[str, ...] | list[str] = ()) -> None:
+    def add(self, session_id: int, role: str, content: str, images: tuple[str, ...] | list[str] = (),
+            meta: dict | None = None) -> None:
         now = time.time()
         self.db.execute(
-            "INSERT INTO messages (session_id, role, content, ts, images) VALUES (?, ?, ?, ?, ?)",
-            (session_id, role, content, now, json.dumps(list(images)) if images else ""),
+            "INSERT INTO messages (session_id, role, content, ts, images, meta) VALUES (?, ?, ?, ?, ?, ?)",
+            (session_id, role, content, now, json.dumps(list(images)) if images else "",
+             json.dumps(meta) if meta else ""),
         )
         self.db.execute("UPDATE sessions SET updated = ? WHERE id = ?", (now, session_id))
         self.db.commit()

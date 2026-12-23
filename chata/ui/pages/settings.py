@@ -1,12 +1,13 @@
 from huggingface_hub import HfApi
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QFrame,
-    QVBoxLayout, QWidget,
+    QAbstractSpinBox, QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QRadioButton, QScrollArea,
+    QFrame, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from chata.ui import language
 from chata.chat import attachments
+from chata.core import network
 from chata.core.settings import Settings
 from chata.ui.kit import theme
 from chata.ui.kit.widgets import Card, muted_label
@@ -80,6 +81,43 @@ class SettingsPage(QWidget):
             image_card.body.addWidget(widget)
             image_card.body.addSpacing(4 if isinstance(widget, QCheckBox) else 12)
 
+        # Server: where it listens
+        random_port = QRadioButton(self.tr("Random free port (%1–%2)")
+                                   .replace("%1", str(network.RANDOM_PORTS[0])).replace("%2", str(network.RANDOM_PORTS[-1])))
+        fixed_port = QRadioButton(self.tr("Fixed port"))
+        self.port = QSpinBox()
+        self.port.setRange(1024, 65535)
+        self.port.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+        self.port.setValue(settings.port)
+        self.port.setFixedWidth(110)
+        self.port.setAccessibleName(self.tr("Fixed port"))
+        fixed = settings.port_mode == "fixed"
+        (fixed_port if fixed else random_port).setChecked(True)
+        self.port.setEnabled(fixed)
+        fixed_port.toggled.connect(self._port_mode_changed)
+        self.port.valueChanged.connect(lambda value: self._set("port", value))
+        port_row = QHBoxLayout()
+        port_row.setSpacing(10)
+        port_row.addWidget(fixed_port)
+        port_row.addWidget(self.port)
+        port_row.addStretch(1)
+        on_network = QCheckBox(self.tr("Listen on all network interfaces (0.0.0.0)"))
+        on_network.setChecked(settings.listen_on_network)
+        on_network.toggled.connect(lambda on: self._set("listen_on_network", on))
+        danger = muted_label(self.tr(
+            "⚠ This makes the server available to your whole network. It has no password and no encryption, so "
+            "anyone who can reach this computer can use the model. This can be dangerous: at your own risk."), "Warning", wrap=True)
+        server_card = Card(self.tr("Server"))
+        server_card.body.addWidget(muted_label(self.tr("Changes apply the next time the server starts."), wrap=True))
+        server_card.body.addSpacing(12)
+        server_card.body.addWidget(random_port)
+        server_card.body.addSpacing(6)
+        server_card.body.addLayout(port_row)
+        server_card.body.addSpacing(16)
+        server_card.body.addWidget(on_network)
+        server_card.body.addSpacing(4)
+        server_card.body.addWidget(danger)
+
         # Hugging Face
         self.token = QLineEdit(settings.hf_token)
         self.token.setEchoMode(QLineEdit.EchoMode.Password)
@@ -118,6 +156,7 @@ class SettingsPage(QWidget):
         lay.setContentsMargins(0, 0, 6, 0)
         lay.setSpacing(14)
         lay.addLayout(cols)
+        lay.addWidget(server_card)
         lay.addWidget(image_card)
         lay.addWidget(hf_card)
         lay.addStretch(1)
@@ -128,7 +167,11 @@ class SettingsPage(QWidget):
         outer = QVBoxLayout(self)
         outer.addWidget(scroll)
 
-    def _set(self, name: str, value: bool) -> None:
+    def _port_mode_changed(self, fixed: bool) -> None:
+        self.port.setEnabled(fixed)
+        self._set("port_mode", "fixed" if fixed else "random")
+
+    def _set(self, name: str, value: bool | int | str) -> None:
         setattr(self.settings, name, value)
         self.settings.save()
 

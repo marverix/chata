@@ -10,6 +10,10 @@
 - Point at a chat in the list to see the trash can. Deleting asks for confirmation and cannot be undone. A chat
   whose answer is being written cannot be deleted.
 - The model sees the earlier messages of the conversation, without its earlier reasoning.
+- Your messages are on the right, the model's on the left, with its logo and name.
+- The button above the conversation changes the text size.
+- Animated dots show that the model is working: waiting, thinking, searching or writing.
+- A reply that used a tool keeps a line saying what was searched, where, and how it went.
 
 ## Reasoning
 
