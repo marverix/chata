@@ -66,3 +66,34 @@ def test_minicpm_function_with_params_and_cdata():
 
 def test_minicpm_marker_is_held_back_while_streaming():
     assert toolcalls.partial_marker_len('text <function na') == len("<function na")
+
+
+def test_gemma_argument_types_and_two_calls():
+    text = ('<|tool_call>call:f{n:3,ok:true,o:{a:<|"|>x<|"|>},l:[<|"|>y<|"|>,2]}<tool_call|>'
+            '<|tool_call>call:g{}<tool_call|>')
+    rest, calls = toolcalls.parse(text)
+    assert rest == "" and [c["function"]["name"] for c in calls] == ["f", "g"]
+    assert args(calls[0]) == {"n": 3, "ok": True, "o": {"a": "x"}, "l": ["y", 2]}
+
+
+def test_other_families():
+    for text in (
+        '<|tool_call|>[{"name": "f", "arguments": {"a": 1}}]<|/tool_call|>',
+        'functools[{"name": "f", "arguments": {"a": 1}}]',
+        '[TOOL_CALLS][{"name": "f", "arguments": {"a": 1}}]',
+        '[TOOL_CALLS]f[ARGS]{"a": 1}',
+        '<|python_tag|>{"name": "f", "parameters": {"a": 1}}',
+        '<atem:function_calls>\n<atem:invoke name="f">\n<atem:parameter name="a">1</atem:parameter>\n'
+        '</atem:invoke>\n</atem:function_calls>',
+        '<function=f>\n<parameter=a>\n1\n</parameter>\n</function>',
+    ):
+        rest, calls = toolcalls.parse(text)
+        assert (rest, [c["function"]["name"] for c in calls]) == ("", ["f"]), text
+        assert args(calls[0]) == {"a": 1}, text
+
+
+def test_bare_json_is_a_call_only_for_an_offered_tool():
+    text = '{"name": "f", "parameters": {"a": 1}}'
+    assert toolcalls.parse(text) == (text, [])
+    assert toolcalls.parse(text, {"g"}) == (text, [])
+    assert toolcalls.parse(text, {"f"})[1][0]["function"]["name"] == "f"

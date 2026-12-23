@@ -22,7 +22,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
 from chata.models import layout
-from chata.llm import loops, reasoning, toolcalls
+from chata.llm import loops, reasoning, special, toolcalls
 from chata.core import paths
 
 KEEPALIVE_S = 10
@@ -225,10 +225,18 @@ def apply_default_sampling(cfg, thinking: bool) -> bool:
     return True
 
 
+def tool_names(tools: list[dict] | None) -> set[str]:
+    return {t.get("function", {}).get("name", "") for t in tools or []}
+
+
 def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
     pipe = load_pipeline(model_dir, device)
     supports_tools = template_supports_tools(read_chat_template(model_dir))
     takes_images = layout.supports_images(Path(model_dir))
+    specials = special.special_tokens(model_dir)
+    keeps_markup = bool(specials & special.MARKUP)
+    if keeps_markup:
+        log("the model writes markup as special tokens; keeping it while decoding")
     lock = threading.Lock()
     app = FastAPI()
 
@@ -253,9 +261,12 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
         if req.tools and req.tool_choice != "none":
             history.set_tools(req.tools)
         guard = loops.LoopGuard()
+        markup = special.Filter(specials) if keeps_markup else None
+        written: list[str] = []  # the reply as filtered; only used when `markup` is
 
         def guarded(tok: str):
             """Stop a model that repeats itself; otherwise defer to the caller's streamer."""
+            written.append(tok)
             status = streamer(tok) if streamer else None
             if guard.feed(tok):
                 return ov.StreamingStatus.STOP
@@ -268,10 +279,22 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
                     on_start(thinking)
                 if req.temperature is None and apply_default_sampling(cfg, thinking):
                     log("model has no sampling settings; using the recommended defaults instead of greedy decoding")
-                result = run(pipe, history, cfg, guarded, images)
+                if markup is None:
+                    result = run(pipe, history, cfg, guarded, images)
+                    text = str(result)
+                else:
+                    def filtered(raw: str):
+                        piece = markup.feed(raw)
+                        return guarded(piece) if piece else ov.StreamingStatus.RUNNING
+
+                    raw_streamer = ov.TextStreamer(pipe.get_tokenizer(), filtered, {"skip_special_tokens": False})
+                    result = run(pipe, history, cfg, raw_streamer, images)
+                    if tail := markup.flush():
+                        guarded(tail)
+                    text = "".join(written)
                 if guard.hit:
                     log("stopped: the model was repeating itself")
-                return result, cfg.max_new_tokens, guard.hit
+                return result, cfg.max_new_tokens, guard.hit, text
             except Exception as e:
                 message = str(e)
                 log(f"generation failed: {first_line(message)}")
@@ -296,12 +319,11 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
 
         if not req.stream:
             opened: list[bool] = []
-            result, limit, looped = await run_in_threadpool(generate, req, None, opened.append)
-            text = str(result)
+            result, limit, looped, text = await run_in_threadpool(generate, req, None, opened.append)
             thinking, text = reasoning.split(text, thinking=bool(opened and opened[0]))
             calls: list[dict] = []
             if with_tools:
-                text, calls = toolcalls.parse(text)
+                text, calls = toolcalls.parse(text, tool_names(req.tools))
             message = {"role": "assistant", "content": text}
             if thinking:
                 message["reasoning_content"] = thinking
@@ -347,7 +369,9 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
         async def tool_events():
             # Text streams as it arrives; from the first tool-call marker on, the rest is held
             # because a call is only recognisable once complete.
-            full, pending, in_call, streamed, finish = [], "", False, False, "stop"
+            full, pending, held, streamed, finish = [], "", "", False, "stop"
+            in_call = False
+            offered = tool_names(req.tools)
             last_sent = time.monotonic()
             while (item := await next_item()) is not None:
                 if isinstance(item, Exception):
@@ -364,7 +388,9 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
                     pending += tok
                     cut = min((i for i in map(pending.find, toolcalls.MARKERS) if i >= 0), default=-1)
                     if cut >= 0:
-                        out, pending, in_call = pending[:cut], "", True
+                        out, held, pending, in_call = pending[:cut], pending[cut:], "", True
+                    elif not streamed and pending.lstrip().startswith("{"):
+                        out = ""  # may be a call written as bare JSON: decide when it is complete
                     else:
                         keep = toolcalls.partial_marker_len(pending)
                         out, pending = pending[:len(pending) - keep], pending[len(pending) - keep:]
@@ -374,14 +400,15 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
                         last_sent = time.monotonic()
                 elif tok:
                     full.append(tok)
+                    held += tok
                 if time.monotonic() - last_sent >= KEEPALIVE_S:
                     yield ": keepalive\n\n"  # keeps client timeouts from firing while it generates
                     last_sent = time.monotonic()
-            text, calls = toolcalls.parse("".join(full))
+            text, calls = toolcalls.parse("".join(full), offered)
             if not calls and not streamed and text:
                 yield chunk(cid, model_id, {"content": text})
-            elif pending and not in_call:
-                yield chunk(cid, model_id, {"content": pending})
+            elif held + pending and (not calls or not in_call):
+                yield chunk(cid, model_id, {"content": held + pending})  # nothing, or it only looked like a call
             if calls:
                 deltas = [{"index": i, **c} for i, c in enumerate(calls)]
                 yield chunk(cid, model_id, {"tool_calls": deltas})
@@ -400,7 +427,7 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
             log(f"request: {len(req.messages)} messages, {len(req.tools or [])} tools, "
                 f"{len(json.dumps(req.messages))} chars, stream")
             try:
-                result, limit, looped = generate(req, counting, splitter.start)
+                result, limit, looped, _ = generate(req, counting, splitter.start)
                 for piece in splitter.flush():
                     put(piece)
                 if looped:

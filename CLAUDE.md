@@ -63,6 +63,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 | `models/families.py` | Model family from the start of the repo name (`Qwen3.5-...` → `qwen`), picks the logo in `assets/models/` |
 | `models/layout.py` | Text model (`openvino_model.xml`, `LLMPipeline`) vs vision-language model (`openvino_language_model.xml`, `VLMPipeline`); `supports_images` = it also has a vision encoder |
 | `llm/toolcalls.py` | Parse model-written tool calls into OpenAI `tool_calls` |
+| `llm/special.py` | Keep markup written as special tokens (Gemma 4, gpt-oss...) while decoding, drop the rest |
 | `llm/reasoning.py` | Split `<think>` reasoning from answers (shared by server and chat) |
 | `llm/loops.py` | Detect a model stuck repeating itself (`LoopGuard`), used by the server to stop it |
 | `server/api.py` | FastAPI + OpenVINO GenAI server; `python -m chata.server` runs it (`server/__main__.py`) |
@@ -114,8 +115,15 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
   emits `: keepalive` comments; clients (opencode) time out on silence.
 - **Tool calls**: pass `tools` to the chat template via `ChatHistory.set_tools`, and keep
   `assistant.tool_calls` / `tool` messages in the history (`server.clean`). Models write calls as
-  text in their own syntax; `toolcalls.parse` supports Hermes/Qwen JSON, Qwen3-Coder XML and
-  Liquid LFM pythonic. A new model family with a new syntax means a new parser plus a test.
+  text in their own syntax; `toolcalls.FORMATS` has one entry per syntax (Hermes/Qwen JSON, Qwen XML, LFM
+  pythonic, MiniCPM, Gemma 4, gpt-oss, Phi-4-mini, Mistral, Muse, Llama 3 bare JSON). A new family with a new
+  syntax means a new entry plus a test.
+- **Some models write calls as special tokens, which decoding drops.** Gemma 4 showed a bare
+  `call:search_web{query:...}` and nothing was called. When a model's `tokenizer.json` marks any of
+  `special.MARKUP` as special (Gemma 4, gpt-oss, Qwen4, MiniCPM5), the server decodes with
+  `skip_special_tokens=False` and `llm/special.Filter` drops the rest and turns the model's thought channel
+  into `<think>`. Check this flag, not only the template, when adding a family. Checked end to end on
+  gemma-4-E2B (CPU); the other formats only against their templates and unit tests.
 - **`hf` API quirks**: `expand=usedStorage` is rejected, so model size is parsed from the repo
   name; the `?` size shown in the UI means the name has no `NB` marker.
 - **Nothing in the GUI process may start `sys.executable` or use `multiprocessing`**, except through
