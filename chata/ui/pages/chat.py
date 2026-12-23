@@ -4,10 +4,10 @@ import uuid
 from pathlib import Path
 
 import httpx
-from PySide6.QtCore import QLocale, QPoint, QUrl, Qt, QThread, Signal
+from PySide6.QtCore import QLocale, QPoint, QTimer, QUrl, Qt, QThread, Signal
 from PySide6.QtGui import QActionGroup, QDesktopServices, QImage
 from PySide6.QtWidgets import (
-    QCheckBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit,
+    QApplication, QCheckBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit,
     QPushButton, QSplitter, QTextBrowser, QVBoxLayout, QWidget, QWidgetAction,
 )
 
@@ -212,11 +212,19 @@ class InputBox(QPlainTextEdit):
 
 
 class ChatPage(QWidget):
+    badge_changed = Signal(str)  # "busy": an answer is being written, "new": one waits to be read, "": neither
+
+    # An answer ended while the window was not focused: (session id, its title, whether it went well).
+    answered_away = Signal(int, str, bool)
+
     def __init__(self, manager: sm.ServerManager, store: SessionStore, start_server, settings: Settings):
         super().__init__()
         self.manager, self.store, self.start_server, self.settings = manager, store, start_server, settings
         self.session_id: int | None = None
         self.worker: ChatWorker | None = None
+        self.answering: int | None = None  # the session the worker writes to
+        self.unread: set[int] = set()  # sessions with an answer the user has not seen
+        self.badge = ""
         self.reply = ""
         self.thinking = ""
         self.expanded: set[str] = set()  # transcript keys of reasoning blocks the user opened
@@ -301,6 +309,8 @@ class ChatPage(QWidget):
         lay.addWidget(split, 1)
 
         manager.state_changed.connect(self._server_changed)
+        # The user coming back to the window counts as seeing the answer; asked once Qt has settled the focus.
+        QApplication.instance().focusWindowChanged.connect(lambda _: QTimer.singleShot(0, self, self._update_badge))
         self._reload_sessions()
         self._server_changed()
         self._refresh_attach()
@@ -322,10 +332,11 @@ class ChatPage(QWidget):
         self.session_id = self.store.create()
         self._reload_sessions(self.session_id)
         self._render()
+        self._update_badge()
 
     def _delete_clicked(self, item) -> None:
         sid = item.data(Qt.ItemDataRole.UserRole)
-        if self.worker and self.worker.isRunning() and sid == self.session_id:
+        if sid == self.answering:
             return  # its answer is still being written
         answer = QMessageBox.question(
             self, self.tr("Chata"),
@@ -334,14 +345,34 @@ class ChatPage(QWidget):
         if answer != QMessageBox.StandardButton.Yes:
             return
         self.store.delete(sid)
+        self.unread.discard(sid)
         if sid == self.session_id:
             self.session_id = None
         self._reload_sessions()
         self._render()
+        self._update_badge()
 
     def _session_picked(self, item) -> None:
         self.session_id = item.data(Qt.ItemDataRole.UserRole) if item else None
         self._render()
+        self._update_badge()
+
+    def open_session(self, sid: int) -> None:
+        """Show this chat, if it still exists."""
+        for row in range(self.sessions.count()):
+            if self.sessions.item(row).data(Qt.ItemDataRole.UserRole) == sid:
+                self.sessions.setCurrentRow(row)
+
+    # --- the dot on the chat icon ---------------------------------------------
+    def _update_badge(self) -> None:
+        window = self.window()
+        if self.isVisible() and window.isActiveWindow() and not window.isMinimized():
+            self.unread.discard(self.session_id)  # the user is looking at it
+        badge = "busy" if self.answering is not None else "new" if self.unread else ""
+        if badge != self.badge:
+            self.badge = badge
+            self.badge_changed.emit(badge)
+
 
     def _render(self, keep_scroll: bool = False) -> None:
         if self.session_id is None:
@@ -358,7 +389,7 @@ class ChatPage(QWidget):
             thinking, answer = reasoning.split_stored(m.content)
             key = f"{self.session_id}:{i}"
             parts.append(self._reply_html(key, thinking, answer, live=False))
-        if self.worker and self.worker.isRunning():
+        if self.answering is not None and self.answering == self.session_id:
             parts.append(self._reply_html("live", self.thinking, self.reply or self.activity, live=True) + "<p>▍</p>")
         if self.notice:
             parts.append(f'<p style="color: {markdown.MUTED}">ⓘ {html.escape(self.notice)}</p>')
@@ -440,7 +471,10 @@ class ChatPage(QWidget):
         self.worker.failed.connect(lambda err: self._on_failed(sid, err))
         self.worker.finished.connect(lambda: self._on_finished(sid))
         self.send_btn.setEnabled(False)
+        self.answering = sid
+        self.unread.discard(sid)
         self.worker.start()
+        self._update_badge()
         self._reload_sessions(sid)
         self._render()
 
@@ -544,6 +578,7 @@ class ChatPage(QWidget):
         self._refresh_tools()
         self._refresh_attach()
         super().showEvent(event)
+        self._update_badge()
 
     def _on_status(self, stage: str) -> None:
         self.activity = self.tr("Searching the web…") if stage == "search" else self.tr("Answering…")
@@ -585,5 +620,12 @@ class ChatPage(QWidget):
         self.reply = self.thinking = self.activity = ""
         self.found = []
         self.send_btn.setEnabled(self.manager.state == sm.RUNNING)
+        self.answering = None
         if sid == self.session_id:
             self._render()
+        self.unread.add(sid)
+        self._update_badge()  # drops it again if the user is watching
+        window = self.window()
+        if not window.isVisible() or window.isMinimized() or not window.isActiveWindow():
+            title = next((s.title for s in self.store.sessions() if s.id == sid), "")
+            self.answered_away.emit(sid, title, not self.error)

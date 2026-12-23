@@ -5,6 +5,7 @@ from chata.system.hardware import HardwareInfo
 from chata.chat.sessions import SessionStore
 from chata.core.settings import Settings
 from chata.ui.pages.chat import ChatPage
+from chata.ui.kit import theme
 from chata.ui.pages.dashboard import DashboardPage
 from chata.ui.kit.icons import app_icon
 from chata.ui.pages.models import ModelsPage
@@ -33,6 +34,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.settings_page, "settings", self.tr("Settings"), self.tr("Language, web search, account"))
         self.setCentralWidget(self.tabs)
 
+        self.chat.badge_changed.connect(self._chat_badge)
         self.tabs.logo_clicked.connect(lambda: self.tabs.setCurrentWidget(self.dashboard))
         self.dashboard.need_model.connect(lambda: self.tabs.setCurrentWidget(self.models))
         self.dashboard.open_chat.connect(lambda: self.tabs.setCurrentWidget(self.chat))
@@ -45,6 +47,11 @@ class MainWindow(QMainWindow):
         self.dashboard.refresh()
         if repo:
             self.tabs.setCurrentWidget(self.dashboard)
+
+    def _chat_badge(self, state: str) -> None:
+        color, note = {"busy": (theme.BUSY, self.tr("writing an answer")),
+                       "new": (theme.OK, self.tr("new answer"))}.get(state, (None, ""))
+        self.tabs.set_badge(self.chat, color, note)
 
     def _use_model(self, repo: str) -> None:
         if self.manager.state in (sm.RUNNING, sm.STARTING):

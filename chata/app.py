@@ -104,6 +104,22 @@ class Launcher(QObject):
             window.raise_()
             window.activateWindow()
 
+        answered: list[int] = []  # the chat the last notification was about
+
+        def notify(sid: int, title: str, ok: bool) -> None:
+            answered[:] = [sid]
+            text = (QApplication.translate("App", "The answer is ready: %1") if ok
+                    else QApplication.translate("App", "The model could not answer: %1"))
+            tray.showMessage(APP_DISPLAY_NAME, text.replace("%1", title), app_icon(manager.state))
+
+        def open_answer() -> None:
+            if answered:
+                window.chat.open_session(answered[0])
+                open_tab(window.chat)
+                window.showNormal()  # it may be minimized
+
+        window.chat.answered_away.connect(notify)
+        tray.messageClicked.connect(open_answer)
         manager.state_changed.connect(refresh)
         toggle.triggered.connect(window.dashboard._toggle)
         show.triggered.connect(lambda: open_tab(window.dashboard))

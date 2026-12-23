@@ -147,6 +147,11 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 - QSS images (check mark, chevron) are rendered to PNG in `paths.ui_cache_dir()` at startup.
 - The logo mark is the server status: empty ring = stopped, green glow = running, amber pulse = starting,
   red = failed. The same mark is the window and tray icon. `MainWindow.tabs` is a `NavStack` (name kept).
+- The chat icon in the rail carries a dot (`ChatPage.badge_changed`, `NavStack.set_badge`): blue while an answer is
+  being written, green when one has finished unseen, until its session is on screen in the active window. Amber is
+  not used here because it means "server starting". If the window has no focus when an answer ends, the tray icon
+  also sends a system notification (`ChatPage.answered_away`, `app.py`); it names the chat, never the answer's text,
+  and clicking it opens that chat.
 - Model logos are PNGs in `assets/models/`, named after the family (`qwen.png`); `models/families.py` matches the start of
   the model name (word boundary, longest prefix, `ALIASES` for Mixtral and friends). To support a family, add a file (96 px,
   org avatar from the Hugging Face API `/api/organizations/<org>/avatar`) and, if needed, an alias. No logo: the line cube.

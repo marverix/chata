@@ -11,6 +11,7 @@ from chata.ui.kit import theme
 from chata.ui.kit.icons import StatusMark, line_icon
 
 TAB_SIZE = 50
+BADGE_SIZE = 13
 
 
 class NavStack(QWidget):
@@ -23,6 +24,7 @@ class NavStack(QWidget):
         self._pages: list[QWidget] = []
         self._titles: list[tuple[str, str]] = []
         self._buttons: list[QToolButton] = []
+        self._badges: dict[int, QLabel] = {}
         self._group = QButtonGroup(self)
         self._group.setExclusive(True)
 
@@ -95,6 +97,22 @@ class NavStack(QWidget):
         self.stack.setCurrentIndex(index)
         self.title.setText(self._titles[index][0])
         self.subtitle.setText(self._titles[index][1])
+
+    def set_badge(self, page: QWidget, color: str | None, note: str = "") -> None:
+        """A dot at the bottom right of the page's icon; `note` says what it means (tooltip and screen readers)."""
+        index = self._pages.index(page)
+        button, label = self._buttons[index], self._titles[index][0]
+        badge = self._badges.get(index)
+        if badge is None:
+            badge = self._badges[index] = QLabel(button)
+            badge.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            badge.setGeometry(TAB_SIZE - BADGE_SIZE - 7, TAB_SIZE - BADGE_SIZE - 7, BADGE_SIZE, BADGE_SIZE)
+        badge.setVisible(color is not None)
+        if color:
+            badge.setStyleSheet(f"background: {color}; border: 2px solid {theme.BG}; border-radius: {BADGE_SIZE // 2}px;")
+        text = f"{label}: {note}" if note else label
+        button.setToolTip(text)
+        button.setAccessibleName(text)
 
     def setCurrentWidget(self, page: QWidget) -> None:
         self._pick(self._pages.index(page))

@@ -18,6 +18,7 @@ HOVER = "#F1F0EA"
 OK = "#2E8B57"
 WARN = "#C77A12"
 BAD = "#C8412F"
+BUSY = "#2F6FD0"  # work in progress (an answer being written); amber already means "server starting"
 
 FONT_DIR = Path(__file__).resolve().parent.parent.parent / "assets" / "fonts"
 FALLBACK_FAMILY = "Sans Serif"
