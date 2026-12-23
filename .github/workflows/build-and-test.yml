@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJson(inputs.matrix)}}
+        include: ${{ fromJson(inputs.matrix) }}
 
     runs-on: ${{ matrix.os }}
 
