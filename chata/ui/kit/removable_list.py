@@ -15,6 +15,12 @@ def icon_rect(row: QRect) -> QRect:
 
 
 class _Delegate(QStyledItemDelegate):
+    def sizeHint(self, option, index):
+        # A row is as wide as the list, never as its title: a wider one puts the trash can out of sight.
+        size = super().sizeHint(option, index)
+        size.setWidth(0)
+        return size
+
     def paint(self, painter, option, index) -> None:
         opt = QStyleOptionViewItem(option)
         self.initStyleOption(opt, index)
