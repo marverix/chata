@@ -1,0 +1,34 @@
+# TEMPORARY: checks the macOS build on this branch without making a release. Remove before merging.
+name: Try the macOS build
+
+on:
+  push:
+    branches: [fix/macos-build]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --locked --group build
+      - run: uv run --group build pyinstaller --noconfirm --distpath dist --workpath build packaging/chata.spec
+      - name: Smoke test the build
+        run: |
+          exe="dist/Chata.app/Contents/MacOS/chata"
+          "$exe" --version
+          for module in chata.server chata.models.fetch; do
+            "$exe" --chata-module "$module" --help > help.txt 2>&1 || { cat help.txt; exit 1; }
+            grep -q "usage" help.txt || { cat help.txt; exit 1; }
+          done
+          "$exe" --chata-module chata.ui.markdown
+          perl -e 'alarm 120; exec @ARGV' "$exe" --chata-module chata.system.hardware > hw.txt 2>&1 || { cat hw.txt; exit 1; }
+          grep -q "HardwareInfo" hw.txt || { cat hw.txt; exit 1; }
+          codesign --verify --deep --verbose=2 dist/Chata.app
