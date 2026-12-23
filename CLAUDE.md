@@ -61,18 +61,20 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 | `models/downloader.py` | Cache layout, manifest, size/hash verification, repair, delete |
 | `models/fetch.py` | The killable download child process (`python -m chata.models.fetch`) |
 | `models/families.py` | Model family from the start of the repo name (`Qwen3.5-...` → `qwen`), picks the logo in `assets/models/` |
-| `models/layout.py` | Text model (`openvino_model.xml`, `LLMPipeline`) vs vision-language model (`openvino_language_model.xml`, `VLMPipeline`) |
+| `models/layout.py` | Text model (`openvino_model.xml`, `LLMPipeline`) vs vision-language model (`openvino_language_model.xml`, `VLMPipeline`); `supports_images` = it also has a vision encoder |
 | `llm/toolcalls.py` | Parse model-written tool calls into OpenAI `tool_calls` |
 | `llm/reasoning.py` | Split `<think>` reasoning from answers (shared by server and chat) |
 | `llm/loops.py` | Detect a model stuck repeating itself (`LoopGuard`), used by the server to stop it |
 | `server/api.py` | FastAPI + OpenVINO GenAI server; `python -m chata.server` runs it (`server/__main__.py`) |
+| `chat/tools.py` | Permissions the user gives the model (web search engines for now), shown in the chat's tools menu |
 | `chat/websearch.py` | Chat web search: Wikipedia (no key) or LangSearch API; builds the prompt with results |
-| `chat/sessions.py` | SQLite chat sessions |
+| `chat/sessions.py` | SQLite chat sessions (messages keep the paths of their images) |
+| `chat/attachments.py` | Attached images: copy or reference, shrink and encode for the model, thumbnails (Pillow, no Qt) |
 | `ui/server_manager.py` | GUI side of the server: `QProcess`, health polling, state signals |
 | `ui/language.py` | Discover and install Qt translators |
 | `ui/main_window.py`, `ui/markdown.py`, `ui/workers.py` | Main window, Markdown rendering of the transcript, `Worker` thread |
 | `ui/pages/` | One module per tab: `dashboard`, `models`, `chat`, `settings` |
-| `ui/kit/` | Look and shared widgets: `theme` (colors, font, QSS), `icons` (line icons, status mark), `nav` (`NavStack`), `widgets` (`Card`, `chip`) |
+| `ui/kit/` | Look and shared widgets: `theme` (colors, font, QSS), `icons` (line icons, status mark), `nav` (`NavStack`), `widgets` (`Card`, `chip`), `attachment_bar` (pictures waiting to be sent), `removable_list` (rows with a trash can on hover) |
 
 ## Rules that came from real bugs
 
@@ -97,7 +99,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
   `image-text-to-text` and they have no `openvino_model.xml`; `LLMPipeline` loads them but fails on the first
   request (`Port for tensor name input_ids was not found`). `server.create_pipeline` picks the class from
   `layout.is_vlm`, `server.run` hides that its `generate` wants keyword arguments, and `hf.search` queries
-  both pipeline tags. Chata feeds them text only. Checked on Qwen3.5-0.8B (CPU) and Qwen3.5-4B-int4 (iGPU:
+  both pipeline tags. Images: see "Images in the chat" below. Checked on Qwen3.5-0.8B (CPU) and Qwen3.5-4B-int4 (iGPU:
   chat, tools, reasoning, 6k-token prompt without a GPU reset); other families are untested.
 - **Errors must reach the client.** A generation exception becomes an SSE `error` event (or HTTP 500),
   never an empty reply: opencode reports an empty reply as "Response remained empty after two
@@ -163,17 +165,36 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
   could use all of it before writing the answer. The server applies its own cap (`MAX_NEW_TOKENS`) and
   reports `finish_reason: "length"` when it is reached; the chat then shows a "cut off" notice.
 
+## Images in the chat
+
+- The attach button, paste and drop appear only when the selected model has a vision encoder
+  (`layout.supports_images`: `openvino_vision_embeddings_model.xml` next to the language model). `/health` reports
+  `images` as well.
+- The request uses the OpenAI format: `content` is a list with a `text` part and `image_url` parts holding
+  `data:image/...;base64` URIs. The server (`image_uris`, `decode_image`) takes them from the last user message only
+  and passes them to `VLMPipeline.generate(history, images=...)`; remote URLs are never fetched. The tensor is NHWC
+  with a batch of one, and it comes from `openvino.Tensor` (not `openvino_genai`).
+- Two settings: `image_copy` (default on: our copy in the data folder, so the history survives deleting the original;
+  off: only the path) and `image_downscale` (default on: longer side at most `attachments.MAX_SIDE`; a big picture
+  is thousands of tokens, and a single big prefill is risky on an iGPU). Deleting a session deletes our copies, never
+  an original.
+- Checked by hand on Qwen3.5-4B-int4 (CPU), downscaled and original size; there is no automated model test, the CI
+  machines cannot run one. Thumbnails in the transcript live in the cache folder and can be deleted any time.
+
 ## Web search in the chat
 
 - Two modes, chosen per model. `/health` reports `tools: true` when the model's chat template renders `tools`
-  (`server.template_supports_tools`). Then `ChatWorker._run_with_tool` offers a `web_search` tool and the model
-  decides when to search (at most `MAX_SEARCHES` per answer; results are numbered across searches so the
-  `[n]` citations match the Sources list). Without tool support, `ChatWorker._with_search` searches for every
-  message itself and puts the results in front of the last question. Checked end to end on LFM3-1.7B (CPU):
-  "Hi" makes no search, a factual question does; other families are untested.
-- This is the only place where the GUI sends user text outside the machine, to the engine picked in
-  the chat (the globe button next to the message box: off, Wikipedia, LangSearch), and only while one is picked.
-  Settings holds only the LangSearch key; without it the menu offers Wikipedia alone. Keep it that way and keep it visible.
+  (`server.template_supports_tools`). Then `ChatWorker._run_with_tool` offers one tool per allowed engine
+  (`search_wikipedia`, `search_web` for LangSearch) and the model decides whether and where to search (at most
+  `MAX_SEARCHES` per answer; results are numbered across searches so the `[n]` citations match the Sources list).
+  Without tool support, `ChatWorker._with_search` searches for every message itself (LangSearch if allowed, else
+  the first allowed engine) and puts the results in front of the last question. Checked end to end on LFM3-1.7B
+  (CPU) with one engine: "Hi" makes no search, a factual question does; both engines at once and other families are untested.
+- Permissions: the wrench button right of Send opens the tools menu (`chat/tools.py` lists the permissions;
+  Settings keeps them in `enabled_tools`). "Web search" offers Don't allow / Allow Wikipedia / Allow LangSearch.
+  More tools and permissions will be added there. This is the only place where the GUI sends user text outside
+  the machine, and only to the engines allowed in that menu. Settings holds only the LangSearch key; without it
+  that row is disabled. Keep it that way and keep it visible.
 - Wikipedia is the default (no key, official API, article introductions) but covers encyclopedic
   knowledge only; LangSearch (free API key, no card, 5 requests/s) covers the web. Brave was removed because its
   free plan asks for a credit card, DuckDuckGo because its HTML endpoint answers automated traffic with a
@@ -233,7 +254,8 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 
 ## Known gaps
 
-- Vision-language models run text only: no image input in the chat or the API.
+- Only images: no audio or video input, although some models take them. Earlier turns' images are not re-sent, so a
+  follow-up question about a picture needs it attached again.
 - Conversion of non-OpenVINO models (optimum-intel export) is not implemented; only ready
   `OpenVINO/*` and compatible repos can be downloaded.
 - Resume after a cancelled download is not verified.

@@ -1,8 +1,8 @@
 import json
 import os
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 
-from chata.chat import websearch
+from chata.chat import tools, websearch
 from chata.core.paths import config_dir
 
 
@@ -13,9 +13,10 @@ class Settings:
     device: str = ""  # OpenVINO device id; empty = pick the strongest
     port: int = 8000
     hf_token: str = ""  # Hugging Face access token, optional
-    web_search: bool = False  # chat choice (off or on with `search_engine`), remembered between runs
-    search_engine: str = "wikipedia"  # picked in the chat; see chata.chat.websearch.ENGINES
+    enabled_tools: list[str] = field(default_factory=list)  # permissions given to the model in the chat, see chata.chat.tools
     langsearch_api_key: str = ""
+    image_copy: bool = True  # keep our own copy of attached images (else only the path to the original)
+    image_downscale: bool = True  # shrink big images before the model gets them: faster, fewer tokens
 
     @staticmethod
     def _file():
@@ -27,10 +28,13 @@ class Settings:
             raw = json.loads(cls._file().read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return cls()
+        if "enabled_tools" not in raw and raw.get("web_search"):  # before tool permissions: one engine, on or off
+            engine = raw.get("search_engine")
+            raw["enabled_tools"] = [engine if engine in websearch.ENGINES else websearch.WIKIPEDIA]
         known = {f.name for f in fields(cls)}
         loaded = cls(**{k: v for k, v in raw.items() if k in known})
-        if loaded.search_engine not in websearch.ENGINES:  # e.g. an engine that was removed
-            loaded.search_engine = cls.search_engine
+        chosen = loaded.enabled_tools if isinstance(loaded.enabled_tools, list) else []
+        loaded.enabled_tools = [t for t in tools.IDS if t in chosen]  # drops permissions that no longer exist
         return loaded
 
     def save(self) -> None:

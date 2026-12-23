@@ -123,10 +123,17 @@ def test_langsearch_is_usable_only_with_a_key():
     assert not websearch.usable("brave", "key")
 
 
-def test_tool_definition_and_query_parsing():
-    definition = websearch.tool()
-    assert definition["function"]["name"] == websearch.TOOL_NAME
-    assert definition["function"]["parameters"]["required"] == ["query"]
+def test_each_engine_has_its_own_tool_and_it_maps_back():
+    wiki, web = websearch.tool(websearch.WIKIPEDIA), websearch.tool(websearch.LANGSEARCH)
+    assert wiki["function"]["name"] != web["function"]["name"]
+    assert wiki["function"]["parameters"]["required"] == ["query"]
+    assert websearch.engine_for_tool(wiki["function"]["name"]) == websearch.WIKIPEDIA
+    assert websearch.engine_for_tool(web["function"]["name"]) == websearch.LANGSEARCH
+    assert websearch.engine_for_tool("rm_rf") is None
+    assert "encyclopedic" in wiki["function"]["description"] and "today is" in web["function"]["description"]
+
+
+def test_tool_query_parsing():
     assert websearch.tool_query('{"query": " weather in Lodz "}') == "weather in Lodz"
     assert websearch.tool_query({"query": "x"}) == "x"
     assert websearch.tool_query("not json") == ""

@@ -30,16 +30,26 @@ def test_settings_file_is_private(config):
     assert stat.S_IMODE((config / "settings.json").stat().st_mode) == 0o600
 
 
-def test_a_removed_search_engine_falls_back_to_the_default(config):
-    (config / "settings.json").write_text(json.dumps({"search_engine": "duckduckgo", "port": 9000}))
-    s = Settings.load()
-    assert (s.search_engine, s.port) == ("wikipedia", 9000)
-
-
-def test_old_brave_settings_are_dropped(config):
+def test_old_single_engine_choice_becomes_a_tool_permission(config):
     (config / "settings.json").write_text(json.dumps(
-        {"search_engine": "brave", "brave_api_key": "old", "web_search": True}))
+        {"search_engine": "langsearch", "web_search": True, "port": 9000}))
     s = Settings.load()
-    assert (s.search_engine, s.web_search) == ("wikipedia", True)
+    assert (s.enabled_tools, s.port) == (["langsearch"], 9000)
+    s.save()
+    assert "web_search" not in (config / "settings.json").read_text()
+
+
+def test_old_search_that_was_off_or_removed_gives_no_or_the_default_permission(config):
+    (config / "settings.json").write_text(json.dumps({"search_engine": "duckduckgo", "web_search": False}))
+    assert Settings.load().enabled_tools == []
+    (config / "settings.json").write_text(json.dumps({"search_engine": "duckduckgo", "web_search": True}))
+    assert Settings.load().enabled_tools == ["wikipedia"]
+
+
+def test_unknown_permissions_are_dropped_and_old_brave_settings_with_them(config):
+    (config / "settings.json").write_text(json.dumps(
+        {"enabled_tools": ["wikipedia", "brave"], "brave_api_key": "old"}))
+    s = Settings.load()
+    assert s.enabled_tools == ["wikipedia"]
     s.save()
     assert "brave" not in (config / "settings.json").read_text()

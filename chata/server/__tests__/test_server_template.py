@@ -20,3 +20,13 @@ def test_template_supports_tools_only_when_it_renders_them():
     assert template_supports_tools("{% if tools %}{{ tools | tojson }}{% endif %}{{ messages }}")
     assert not template_supports_tools("{% for m in messages %}{{ m.content }}{% endfor %}")
     assert not template_supports_tools("{{ stools }}")  # a longer word is not the variable
+
+
+def test_image_uris_come_from_the_last_user_message_only():
+    from chata.server.api import image_uris
+    uri = "data:image/png;base64,AAAA"
+    old = {"role": "user", "content": [{"type": "image_url", "image_url": {"url": "data:image/png;base64,OLD"}}]}
+    new = {"role": "user", "content": [{"type": "text", "text": "hi"}, {"type": "image_url", "image_url": {"url": uri}},
+                                       {"type": "image_url", "image_url": {"url": "https://example.com/x.png"}}]}
+    assert image_uris([old, {"role": "assistant", "content": "x"}, new]) == [uri]  # remote URLs are not fetched
+    assert image_uris([{"role": "user", "content": "plain text"}]) == []

@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
 )
 
 from chata.ui import language
+from chata.chat import attachments
 from chata.core.settings import Settings
 from chata.ui.kit import theme
 from chata.ui.kit.widgets import Card, muted_label
@@ -48,7 +49,7 @@ class SettingsPage(QWidget):
         search_hint = muted_label(self.tr(
             "Optional. Wikipedia needs no key but covers encyclopedic knowledge only, not news or prices. "
             "LangSearch searches the whole web: create a free API key at langsearch.com (no card needed) and "
-            "paste it here. LangSearch then appears in the chat's web search menu, next to the message box."), wrap=True)
+            "paste it here. You can then allow it in the chat's tools menu, next to the send button."), wrap=True)
         search_card = Card(self.tr("Web search"))
         search_card.body.addWidget(search_hint)
         search_card.body.addSpacing(12)
@@ -59,6 +60,25 @@ class SettingsPage(QWidget):
         cols.setSpacing(14)
         cols.addWidget(lang_card, 1)
         cols.addWidget(search_card, 1)
+
+        # Images (the chat attaches them when the model can look at pictures)
+        self.image_copy = QCheckBox(self.tr("Keep a copy of attached images"))
+        self.image_copy.setChecked(settings.image_copy)
+        self.image_copy.toggled.connect(lambda on: self._set("image_copy", on))
+        copy_hint = muted_label(self.tr(
+            "The copy stays in Chata's data folder, so a chat keeps its pictures after you move or delete the "
+            "original. Off: only the path is remembered, and a picture disappears from the history when its "
+            "file does."), wrap=True)
+        self.image_downscale = QCheckBox(self.tr("Shrink large images before the model sees them"))
+        self.image_downscale.setChecked(settings.image_downscale)
+        self.image_downscale.toggled.connect(lambda on: self._set("image_downscale", on))
+        shrink_hint = muted_label(self.tr(
+            "Faster and lighter on memory: the longer side is limited to %1 px. Off: the original size, which "
+            "can be much slower, especially on an integrated GPU.").replace("%1", str(attachments.MAX_SIDE)), wrap=True)
+        image_card = Card(self.tr("Images"))
+        for widget in (self.image_copy, copy_hint, self.image_downscale, shrink_hint):
+            image_card.body.addWidget(widget)
+            image_card.body.addSpacing(4 if isinstance(widget, QCheckBox) else 12)
 
         # Hugging Face
         self.token = QLineEdit(settings.hf_token)
@@ -98,6 +118,7 @@ class SettingsPage(QWidget):
         lay.setContentsMargins(0, 0, 6, 0)
         lay.setSpacing(14)
         lay.addLayout(cols)
+        lay.addWidget(image_card)
         lay.addWidget(hf_card)
         lay.addStretch(1)
         scroll = QScrollArea()
@@ -106,6 +127,10 @@ class SettingsPage(QWidget):
         scroll.setWidget(content)
         outer = QVBoxLayout(self)
         outer.addWidget(scroll)
+
+    def _set(self, name: str, value: bool) -> None:
+        setattr(self.settings, name, value)
+        self.settings.save()
 
     def _language_changed(self) -> None:
         self.settings.language = self.language.currentData()

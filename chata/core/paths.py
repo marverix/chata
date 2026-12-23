@@ -30,3 +30,8 @@ def kernel_cache_dir() -> Path:
 def ui_cache_dir() -> Path:
     """Small images the style sheet refers to by file name (checkmark, arrow); rendered at every start."""
     return _ensure(Path(user_cache_dir(APP_NAME)) / "ui")
+
+
+def thumbnails_dir() -> Path:
+    """Small previews of attached images for the transcript; can be deleted at any time."""
+    return _ensure(Path(user_cache_dir(APP_NAME)) / "thumbnails")

@@ -36,10 +36,18 @@ def plain(text: str, margin: int | None = None) -> str:
     return f'<p style="white-space: pre-wrap; {spacing}">{html.escape(text)}</p>'
 
 
-def user_bubble(text: str) -> str:
+def picture(thumbnail, caption: str) -> str:
+    """An attached image in the transcript: its thumbnail, or the caption in muted text when the file is gone."""
+    if thumbnail is None:
+        return f'<span style="color: {MUTED};">▫ {html.escape(caption)}</span> '
+    return f'<img src="{thumbnail.as_uri()}" width="120"> '
+
+
+def user_bubble(text: str, pictures: str = "") -> str:
     """The user's message as a tinted block set in from the left. Qt rich text has no rounded corners."""
+    shown = f'<p style="margin: 0 0 6px 0;">{pictures}</p>' if pictures else ""
     return (f'<table width="100%" cellspacing="0" cellpadding="0"><tr><td width="25%"></td>'
-            f'<td bgcolor="{BUBBLE}" style="padding: 8px 14px;">{plain(text, margin=0)}</td></tr></table>'
+            f'<td bgcolor="{BUBBLE}" style="padding: 8px 14px;">{shown}{plain(text, margin=0)}</td></tr></table>'
             f'<p style="margin: 0;"></p>')
 
 

@@ -134,10 +134,44 @@ def create_pipeline(model_dir: str, device: str):
         return kind(model_dir, device, CACHE_DIR=cache)
 
 
-def run(pipe, history, cfg, streamer=None):
+def image_uris(messages: list[dict]) -> list[str]:
+    """The `data:` URIs of the images in the last user message (OpenAI `image_url` content parts).
+
+    Only the message being answered carries pictures to the model; earlier ones arrive as text."""
+    last = next((m for m in reversed(messages) if m.get("role") == "user"), None)
+    content = last.get("content") if last else None
+    if not isinstance(content, list):
+        return []
+    uris = []
+    for part in content:
+        if isinstance(part, dict) and part.get("type") == "image_url":
+            url = part.get("image_url")
+            url = url.get("url") if isinstance(url, dict) else url
+            if isinstance(url, str) and url.startswith("data:image/"):
+                uris.append(url)
+    return uris
+
+
+def decode_image(uri: str):
+    """A `data:image/...;base64,...` URI as the RGB tensor OpenVINO GenAI wants."""
+    import base64
+    import io
+
+    import numpy as np
+    import openvino
+    from PIL import Image, ImageOps
+
+    with Image.open(io.BytesIO(base64.b64decode(uri.partition(",")[2]))) as img:
+        rgb = ImageOps.exif_transpose(img).convert("RGB")
+    return openvino.Tensor(np.array(rgb, dtype=np.uint8)[None])  # NHWC, batch of one
+
+
+def run(pipe, history, cfg, streamer=None, images=None):
     """`pipe.generate` for either pipeline kind; VLMPipeline's overloads want keyword arguments."""
     if isinstance(pipe, ov.VLMPipeline):
         kwargs = {"generation_config": cfg}
+        if images:
+            kwargs["images"] = images
         if streamer is not None:
             kwargs["streamer"] = streamer
         return pipe.generate(history, **kwargs)
@@ -194,6 +228,7 @@ def apply_default_sampling(cfg, thinking: bool) -> bool:
 def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
     pipe = load_pipeline(model_dir, device)
     supports_tools = template_supports_tools(read_chat_template(model_dir))
+    takes_images = layout.supports_images(Path(model_dir))
     lock = threading.Lock()
     app = FastAPI()
 
@@ -211,6 +246,10 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
         if req.top_p is not None and cfg.do_sample:
             cfg.top_p = req.top_p
         history = ov.ChatHistory([clean(m) for m in req.messages])
+        uris = image_uris(req.messages)
+        if uris and not takes_images:
+            raise ValueError("This model cannot take images. Pick a vision-language model (e.g. Qwen3.5, Gemma 4).")
+        images = [decode_image(u) for u in uris]
         if req.tools and req.tool_choice != "none":
             history.set_tools(req.tools)
         guard = loops.LoopGuard()
@@ -229,7 +268,7 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
                     on_start(thinking)
                 if req.temperature is None and apply_default_sampling(cfg, thinking):
                     log("model has no sampling settings; using the recommended defaults instead of greedy decoding")
-                result = run(pipe, history, cfg, guarded)
+                result = run(pipe, history, cfg, guarded, images)
                 if guard.hit:
                     log("stopped: the model was repeating itself")
                 return result, cfg.max_new_tokens, guard.hit
@@ -244,7 +283,7 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
 
     @app.get("/health")
     def health():
-        return {"status": "ok", "model": model_id, "device": device, "tools": supports_tools}
+        return {"status": "ok", "model": model_id, "device": device, "tools": supports_tools, "images": takes_images}
 
     @app.get("/v1/models")
     def models():

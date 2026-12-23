@@ -1,7 +1,9 @@
+import json
 import sqlite3
 import time
 from dataclasses import dataclass
 
+from chata.chat import attachments
 from chata.core.paths import data_dir
 
 
@@ -16,6 +18,7 @@ class Session:
 class Message:
     role: str
     content: str
+    images: tuple[str, ...] = ()  # paths of attached images (user messages)
 
 
 class SessionStore:
@@ -32,6 +35,10 @@ class SessionStore:
                 role TEXT NOT NULL, content TEXT NOT NULL, ts REAL);
             """
         )
+        columns = {row[1] for row in self.db.execute("PRAGMA table_info(messages)")}
+        if "images" not in columns:  # databases from before images could be attached
+            self.db.execute("ALTER TABLE messages ADD COLUMN images TEXT NOT NULL DEFAULT ''")
+            self.db.commit()
 
     def create(self, title: str = "") -> int:
         now = time.time()
@@ -47,15 +54,15 @@ class SessionStore:
 
     def messages(self, session_id: int) -> list[Message]:
         rows = self.db.execute(
-            "SELECT role, content FROM messages WHERE session_id = ? ORDER BY id", (session_id,)
+            "SELECT role, content, images FROM messages WHERE session_id = ? ORDER BY id", (session_id,)
         )
-        return [Message(*r) for r in rows]
+        return [Message(role, content, tuple(json.loads(images)) if images else ()) for role, content, images in rows]
 
-    def add(self, session_id: int, role: str, content: str) -> None:
+    def add(self, session_id: int, role: str, content: str, images: tuple[str, ...] | list[str] = ()) -> None:
         now = time.time()
         self.db.execute(
-            "INSERT INTO messages (session_id, role, content, ts) VALUES (?, ?, ?, ?)",
-            (session_id, role, content, now),
+            "INSERT INTO messages (session_id, role, content, ts, images) VALUES (?, ?, ?, ?, ?)",
+            (session_id, role, content, now, json.dumps(list(images)) if images else ""),
         )
         self.db.execute("UPDATE sessions SET updated = ? WHERE id = ?", (now, session_id))
         self.db.commit()
@@ -65,5 +72,7 @@ class SessionStore:
         self.db.commit()
 
     def delete(self, session_id: int) -> None:
+        for message in self.messages(session_id):
+            attachments.forget(list(message.images))
         self.db.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
         self.db.commit()

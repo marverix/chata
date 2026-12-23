@@ -44,6 +44,14 @@ def set_primary(button, primary: bool) -> None:
         button.style().polish(button)
 
 
+def set_flag(widget, name: str, value: bool) -> None:
+    """A boolean dynamic property that the style sheet can select on (`[name="true"]`)."""
+    if widget.property(name) != value:
+        widget.setProperty(name, value)
+        widget.style().unpolish(widget)
+        widget.style().polish(widget)
+
+
 def palette() -> QPalette:
     p = QPalette()
     for role, color in (
@@ -76,6 +84,7 @@ def stylesheet(images: dict[str, str]) -> str:
 #Banner {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 14px; }}
 
 #Card, #ModelRow {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 16px; }}
+#Attachment {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 14px; }}
 #Row {{ border: 0; border-top: 1px solid {LINE}; background: transparent; }}
 #Row[first="true"] {{ border-top: 0; }}
 #CardTitle {{ font-size: 15px; font-weight: 700; }}
@@ -88,8 +97,18 @@ QScrollArea, #Plain {{ background: transparent; border: 0; }}
 QPushButton#Chip {{ min-height: 34px; padding: 0 14px; color: {MUTED}; }}
 QPushButton#Chip:checked {{ border-color: {INK}; color: {INK}; background: {HOVER}; }}
 QPushButton#IconBtn {{ min-width: 38px; max-width: 38px; padding: 0; }}
-QPushButton#SendBtn {{ min-width: 46px; max-width: 46px; min-height: 46px; max-height: 46px; padding: 0; }}
+#Attachment QPushButton#IconBtn {{ min-width: 28px; max-width: 28px; min-height: 28px; max-height: 28px; border-radius: 10px; }}
+QPushButton#SendBtn {{ min-width: 42px; max-width: 42px; padding: 0; }}
 QPushButton#NewChat {{ text-align: center; }}
+/* The bottom row of the chat: every control 46 px high in total (the border counts, so 42 + 2 * 2). */
+QPushButton[composer="true"], QPushButton#Chip[composer="true"], QPushButton#IconBtn[composer="true"],
+QPushButton#SendBtn {{ min-height: 42px; max-height: 42px; }}
+QPushButton#IconBtn[composer="true"] {{ min-width: 42px; max-width: 42px; }}
+QPushButton#IconBtn[on="true"] {{ border-color: {INK}; background: {HOVER}; }}
+#MenuTitle {{ color: {MUTED}; font-weight: 700; font-size: 13px; padding: 8px 14px 4px 14px; }}
+#MenuCheck {{ padding: 8px 14px; }}
+#MenuCheck:hover {{ background: {HOVER}; }}
+QPlainTextEdit[composer="true"] {{ padding: 4px 10px; }}
 
 QPushButton {{ min-height: 38px; padding: 0 16px; border: 1.5px solid {LINE2}; border-radius: 14px;
     background: transparent; font-weight: 700; }}

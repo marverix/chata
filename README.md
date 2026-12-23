@@ -11,7 +11,7 @@ uv sync
 uv run chata
 ```
 Models are cached in the per-user cache dir (`~/.cache/chata/models` on Linux).
-The model search lists OpenVINO text models and vision-language models such as Qwen3.5 (used for text only).
+The model search lists OpenVINO text models and vision-language models such as Qwen3.5. For those, the chat lets you attach images.
 Settings and chat sessions live in the per-user config and data dirs.
 
 ## Download
@@ -29,9 +29,10 @@ On Linux the Qt interface needs `libxcb-cursor0` (`sudo apt install libxcb-curso
 - Local build: `uv run --group build pyinstaller --noconfirm packaging/chata.spec` (result in `dist/chata`).
 
 ## Web search in the chat
-Tick "Search the web" next to the message box. Chata searches for your message, gives the results to the
-model and lists the sources under the answer. Wikipedia works without a key (encyclopedic knowledge only); LangSearch (free API key,
-no card) can be chosen in Settings for the whole web. Your message is sent to the selected search engine while the toggle is on.
+Open the tools menu (wrench button next to Send) and allow Wikipedia and/or LangSearch. The model then decides
+itself when to search and where; Chata lists the sources under the answer. Wikipedia works without a key
+(encyclopedic knowledge only); LangSearch (free API key from Settings, no card) covers the whole web. Your
+message text is sent only to the engines you allowed.
 
 ## Translations
 Qt Linguist (`.ts` sources, compiled `.qm` are committed). To update or add a language:
