@@ -12,8 +12,13 @@ permissions:
 
 jobs:
   test:
-    name: Build and test
-    runs-on: ubuntu-22.04
+    name: Build and test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # ARM64 Linux needs at least Ubuntu 24.04: PySide6 has no wheels for older glibc there.
+        os: [ubuntu-26.04, ubuntu-26.04-arm, macos-26, windows-2025]
     env:
       QT_QPA_PLATFORM: offscreen
     steps:
@@ -25,6 +30,7 @@ jobs:
 
       # PySide6 needs these shared libraries just to be imported, even without a display.
       - name: Install Qt runtime libraries
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libgl1 libegl1 libxkbcommon0 libdbus-1-3 libfontconfig1 libglib2.0-0
 
       - name: Install dependencies

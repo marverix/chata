@@ -42,6 +42,6 @@ uv run --group build pyinstaller --noconfirm packaging/chata.spec   # result in 
 
 - Pull requests to `master` are built and tested (`.github/workflows/ci.yml`).
 - A push to `master` runs the tests, computes the next version from
-  [Conventional Commits](https://www.conventionalcommits.org/), creates a GitHub release and attaches Linux and
-  Windows builds (`.github/workflows/release.yml`).
+  [Conventional Commits](https://www.conventionalcommits.org/), creates a GitHub release and attaches builds for Linux
+  (x86-64 and ARM64), macOS (Apple silicon) and Windows (`.github/workflows/release.yml`).
 - Use `feat:`, `fix:`, `docs:`, and `feat!:` or a `BREAKING CHANGE:` footer for a major bump.

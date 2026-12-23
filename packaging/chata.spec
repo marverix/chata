@@ -1,6 +1,9 @@
 # Build: uv run --group build pyinstaller --noconfirm packaging/chata.spec
 # One folder, not one file: the app starts the server and the downloader as child processes of itself,
 # and a one-file build would unpack its (very large) OpenVINO libraries again for every one of them.
+import os
+import sys
+
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 datas, binaries, hiddenimports = [("../chata/i18n", "chata/i18n"), ("../chata/assets", "chata/assets")], [], []
@@ -21,4 +24,10 @@ analysis = Analysis(
     excludes=["tkinter", "pytest"],
 )
 exe = EXE(PYZ(analysis.pure), analysis.scripts, [], exclude_binaries=True, name="chata", console=False)
-COLLECT(exe, analysis.binaries, analysis.datas, name="chata")
+folder = COLLECT(exe, analysis.binaries, analysis.datas, name="chata")
+if sys.platform == "darwin":  # an app bundle: notifications and the Dock expect one
+    version = {}
+    exec(open(os.path.join(SPECPATH, "..", "chata", "_version.py")).read(), version)
+    BUNDLE(folder, name="Chata.app", bundle_identifier="io.github.marverix.chata",
+           info_plist={"CFBundleShortVersionString": version["__version__"], "NSHighResolutionCapable": True,
+                       "LSMinimumSystemVersion": "14.0"})

@@ -17,10 +17,16 @@ from chata.ui.main_window import MainWindow
 from chata.ui.workers import Worker
 
 def unsupported_reason(hw: hardware.HardwareInfo) -> str | None:
-    if not hw.is_supported_os:
-        return QApplication.translate("App", "Chata currently supports Windows and Linux only.")
-    if not hw.is_intel:
-        return QApplication.translate("App", "Chata runs models with Intel OpenVINO and needs an Intel processor.\nDetected: %1").replace("%1", hw.cpu_name)
+    if reason := hw.unsupported_platform:
+        messages = {
+            hardware.UNSUPPORTED_OS: QApplication.translate("App", "Chata runs on Windows, Linux and macOS only."),
+            hardware.INTEL_MAC: QApplication.translate("App", "On a Mac, Chata needs Apple silicon; Intel Macs are not supported."),
+            hardware.WINDOWS_ARM: QApplication.translate("App", "Windows on ARM is not supported: OpenVINO is not available for it."),
+            hardware.UNSUPPORTED_ARCH: QApplication.translate("App", "This processor architecture is not supported."),
+            hardware.NEEDS_INTEL: QApplication.translate("App", "On x86 computers Chata needs an Intel processor."),
+        }
+        detected = QApplication.translate("App", "Detected: %1").replace("%1", f"{hw.cpu_name} ({hw.arch})")
+        return f"{messages[reason]}\n{detected}"
     cap = estimate.best_capacity(hw)
     if cap is None or not cap.usable or hw.ram_total_gb < 4:
         return QApplication.translate("App", "This computer is too weak to run even a small language model.")
@@ -125,8 +131,14 @@ class Launcher(QObject):
         show.triggered.connect(lambda: open_tab(window.dashboard))
         chat.triggered.connect(lambda: open_tab(window.chat))
         quit_action.triggered.connect(lambda: (manager.stop(), app.quit()))
-        tray.activated.connect(
-            lambda reason: reason == QSystemTrayIcon.ActivationReason.Trigger and open_tab(window.dashboard))
+        if sys.platform == "darwin":
+            # A click on a menu bar icon opens its menu there; the hidden window comes back from the Dock.
+            app.applicationStateChanged.connect(
+                lambda state: state == Qt.ApplicationState.ApplicationActive and not window.isVisible()
+                and open_tab(window.tabs.currentWidget()))
+        else:
+            tray.activated.connect(
+                lambda reason: reason == QSystemTrayIcon.ActivationReason.Trigger and open_tab(window.dashboard))
         tray.setContextMenu(menu)
         refresh()
         tray.show()

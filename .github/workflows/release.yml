@@ -66,6 +66,10 @@ jobs:
             target: linux-x86_64
           - os: windows-latest
             target: windows-x86_64
+          - os: ubuntu-24.04-arm
+            target: linux-aarch64
+          - os: macos-15
+            target: macos-arm64
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.version.outputs.version }}
@@ -99,6 +103,7 @@ jobs:
         run: |
           exe="dist/chata/chata"
           if [ "$RUNNER_OS" = "Windows" ]; then exe="$exe.exe"; fi
+          if [ "$RUNNER_OS" = "macOS" ]; then exe="dist/Chata.app/Contents/MacOS/chata"; fi
           "$exe" --version
           for module in chata.server chata.models.fetch; do
             "$exe" --chata-module "$module" --help > help.txt 2>&1 || { cat help.txt; exit 1; }
@@ -106,12 +111,16 @@ jobs:
           done
           "$exe" --chata-module chata.ui.markdown
           # Hardware detection once forked the app endlessly in a frozen build; it must finish on its own.
-          timeout 120 "$exe" --chata-module chata.system.hardware > hw.txt 2>&1 || { cat hw.txt; exit 1; }
+          perl -e 'alarm 120; exec @ARGV' "$exe" --chata-module chata.system.hardware > hw.txt 2>&1 || { cat hw.txt; exit 1; }
           grep -q "HardwareInfo" hw.txt || { cat hw.txt; exit 1; }
 
       - name: Archive (Linux)
         if: runner.os == 'Linux'
         run: tar -czf "chata-${VERSION}-${{ matrix.target }}.tar.gz" -C dist chata
+
+      - name: Archive (macOS)
+        if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent dist/Chata.app "chata-${VERSION}-${{ matrix.target }}.zip"
 
       - name: Archive (Windows)
         if: runner.os == 'Windows'
