@@ -231,7 +231,7 @@ class ChatPage(QWidget):
         self.banner_label = QLabel(self.tr("The server is not running."))
         self.banner_btn = QPushButton(self.tr("Start server"))
         self.banner_btn.clicked.connect(start_server)
-        theme.set_primary(self.banner_btn, True)
+        theme.set_tone(self.banner_btn, "go")
         brow.addWidget(self.banner_label, 1)
         brow.addWidget(self.banner_btn)
 

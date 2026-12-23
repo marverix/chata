@@ -132,6 +132,11 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
   `ModelRow` frames (installed first, then search results, each with its own action; a transfer shows its progress bar inside
   its row), Settings = cards. Filters and options are `chip`s.
 - Colors and QSS live in `ui/theme.py`; do not hard-code colors in pages, import them from `theme`.
+- Buttons that start the server or pick a model are green, the one that stops it is red (`theme.set_tone`, the same
+  `OK` / `BAD` colors as the status mark). Other main actions stay ink (`theme.set_primary`).
+- "Use" on a model selects it and starts the server (`MainWindow._use_model`); a running or starting server is
+  restarted only after a confirmation. A finished download does not change the selected model while the server
+  is busy, so the selected model is always the one being served.
 - **Only font weights 400 and 700 work.** Qt maps 600 to ExtraLight, and the variable Nunito rendered 700 too
   light, so `assets/fonts/` holds static Regular/Bold instances (OFL, license file included). New assets
   must be listed in `packaging/chata.spec` `datas`.

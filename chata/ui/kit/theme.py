@@ -52,6 +52,14 @@ def set_flag(widget, name: str, value: bool) -> None:
         widget.style().polish(widget)
 
 
+def set_tone(button, tone: str) -> None:
+    """Fill a button with the server's status colours: "go" (green, starts or picks) or "stop" (red)."""
+    if button.property("tone") != tone:
+        button.setProperty("tone", tone)
+        button.style().unpolish(button)
+        button.style().polish(button)
+
+
 def palette() -> QPalette:
     p = QPalette()
     for role, color in (
@@ -119,6 +127,13 @@ QPushButton:disabled {{ color: {MUTED}; border-color: {LINE}; background: transp
 QPushButton[primary="true"] {{ background: {INK}; border-color: {INK}; color: {BG}; }}
 QPushButton[primary="true"]:hover {{ background: #2C2D30; border-color: #2C2D30; }}
 QPushButton[primary="true"]:disabled {{ background: {LINE2}; border-color: {LINE2}; color: {PANEL}; }}
+QPushButton[tone="go"] {{ background: {OK}; border-color: {OK}; color: {BG}; }}
+QPushButton[tone="go"]:hover {{ background: #267A4B; border-color: #267A4B; }}
+QPushButton[tone="stop"] {{ background: {BAD}; border-color: {BAD}; color: {BG}; }}
+QPushButton[tone="stop"]:hover {{ background: #B03828; border-color: #B03828; }}
+QPushButton[tone="go"]:focus, QPushButton[tone="stop"]:focus {{ border-color: {INK}; }}
+QPushButton[tone="go"]:disabled, QPushButton[tone="stop"]:disabled {{ background: {LINE2}; border-color: {LINE2};
+    color: {PANEL}; }}
 
 QLineEdit, QPlainTextEdit, QTextBrowser, QComboBox, QListWidget, QTableWidget {{
     background: {PANEL}; border: 1.5px solid {LINE2}; border-radius: 14px; selection-background-color: {INK};

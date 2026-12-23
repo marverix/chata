@@ -1,4 +1,4 @@
-from PySide6.QtWidgets import QMainWindow
+from PySide6.QtWidgets import QMainWindow, QMessageBox
 
 from chata.ui import server_manager as sm
 from chata.system.hardware import HardwareInfo
@@ -37,6 +37,7 @@ class MainWindow(QMainWindow):
         self.dashboard.need_model.connect(lambda: self.tabs.setCurrentWidget(self.models))
         self.dashboard.open_chat.connect(lambda: self.tabs.setCurrentWidget(self.chat))
         self.models.model_ready.connect(self._model_ready)
+        self.models.use_requested.connect(self._use_model)
         manager.state_changed.connect(self._state_changed)
         self._state_changed(manager.state)
 
@@ -45,7 +46,28 @@ class MainWindow(QMainWindow):
         if repo:
             self.tabs.setCurrentWidget(self.dashboard)
 
+    def _use_model(self, repo: str) -> None:
+        if self.manager.state in (sm.RUNNING, sm.STARTING):
+            if not self._confirm_restart(repo):
+                return
+            self.manager.stop()
+        self.models.select(repo)  # also switches to the dashboard
+        self.dashboard._toggle()
+
+    def _confirm_restart(self, repo: str) -> bool:
+        box = QMessageBox(QMessageBox.Icon.Warning, self.tr("Chata"),
+                          self.tr("The server is running. Using %1 requires restarting it, and everything the current "
+                                  "model is doing will be interrupted.").replace("%1", repo),
+                          parent=self)
+        restart = box.addButton(self.tr("Restart server"), QMessageBox.ButtonRole.AcceptRole)
+        cancel = box.addButton(self.tr("Cancel"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(cancel)  # Enter must not interrupt anything
+        box.setEscapeButton(cancel)
+        box.exec()
+        return box.clickedButton() is restart
+
     def _state_changed(self, state: str) -> None:
+        self.models.server_changed()
         self.setWindowIcon(app_icon(state))
         names = {sm.RUNNING: self.tr("Server running"), sm.STARTING: self.tr("Server starting…"),
                  sm.FAILED: self.tr("Server failed"), sm.STOPPED: self.tr("Server stopped")}

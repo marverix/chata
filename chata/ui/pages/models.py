@@ -23,6 +23,7 @@ VERDICT_COLORS = {Verdict.COMFORTABLE: theme.OK, Verdict.TIGHT: theme.WARN, Verd
 
 class ModelsPage(QWidget):
     model_ready = Signal(str)  # repo id of a model that is downloaded and selected
+    use_requested = Signal(str)  # repo id the user wants the server to run
     stage_changed = Signal(str, str)  # (stage, repo id), emitted from the worker thread
 
     def __init__(self, hw: HardwareInfo, settings: Settings, get_capacity, server_uses):
@@ -284,7 +285,10 @@ class ModelsPage(QWidget):
                 running.setTextFormat(Qt.TextFormat.RichText)
                 out.append(running)
             elif ready:
-                out.append(self._button(self.tr("Use"), lambda: self._select(m.repo_id), primary=True))
+                use = self._button(self.tr("Use"), lambda: self.use_requested.emit(m.repo_id))
+                theme.set_tone(use, "go")
+                use.setIcon(icons.icon("play", theme.BG))
+                out.append(use)
             else:
                 out.append(self._button(self.tr("Verify / repair"), lambda: self.verify(m.repo_id), primary=True))
             entries = [(self.tr("Delete"), lambda: self.delete_installed(m))]
@@ -362,8 +366,9 @@ class ModelsPage(QWidget):
         self.transfer_repo = self._pinned = None
         self.status.setText(self.tr("%1 is ready and verified.").replace("%1", repo))
         self.refresh_installed()
-        if select:
-            self._select(repo)
+        # A running server keeps its model; switching it is a restart, which only "Use" asks for.
+        if select and not self.server_uses(self.settings.active_model):
+            self.select(repo)
 
     # --- installed models ---------------------------------------------------
     def refresh_installed(self) -> None:
@@ -389,7 +394,11 @@ class ModelsPage(QWidget):
         self.refresh_installed()
         self.status.setText(self.tr("%1 was deleted.").replace("%1", m.repo_id))
 
-    def _select(self, repo: str) -> None:
+    def server_changed(self) -> None:
+        """The rows show which model is running, so they follow the server's state."""
+        self._rebuild()
+
+    def select(self, repo: str) -> None:
         self.settings.active_model = repo
         self.settings.save()
         self.refresh_installed()
