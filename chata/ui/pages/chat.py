@@ -6,16 +6,16 @@ from dataclasses import asdict
 from pathlib import Path
 
 import httpx
-from PySide6.QtCore import QLocale, QPoint, QTimer, Qt, QThread, Signal
+from PySide6.QtCore import QLocale, QPoint, QStandardPaths, QTimer, Qt, QThread, Signal
 from PySide6.QtGui import QActionGroup, QImage
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit,
+    QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit,
     QPushButton, QSplitter, QVBoxLayout, QWidget, QWidgetAction,
 )
 
 from chata.ui import server_manager as sm
 from chata.llm import reasoning
-from chata.chat import attachments, documents, folder, tools, websearch
+from chata.chat import attachments, documents, export, folder, tools, websearch
 from chata.chat.sessions import SessionStore
 from chata.core.settings import Settings
 from chata.models import downloader, layout
@@ -52,6 +52,16 @@ class Approval:
         self.answered = threading.Event()
 
 
+class SaveRequest:
+    """A document shown to the user; the worker thread waits for what they did with it."""
+
+    def __init__(self, proposal: export.Proposal):
+        self.proposal = proposal
+        self.path = ""  # where it was saved
+        self.error = ""  # why saving failed; with neither, the user did not want it
+        self.answered = threading.Event()
+
+
 class ChatWorker(QThread):
     token = Signal(str)
     thought = Signal(str)  # a piece of the model's reasoning
@@ -64,25 +74,30 @@ class ChatWorker(QThread):
     search_declined = Signal(str, str)  # engine, query
     folder_started = Signal(object)  # the trace entry: {"tool", "path", "query", "part"}
     folder_done = Signal(str)  # why it failed, or ""
-    folder_unusable = Signal()  # a folder is allowed but the model cannot call tools
+    tools_unusable = Signal()  # file tools are allowed but the model cannot call tools
+    save_needed = Signal(object)  # SaveRequest
+    saved = Signal(object)  # the trace entry of a proposed document
 
     def __init__(self, base_url: str, model: str, messages: list[dict], question: str,
-                 search: dict | None = None, guarded: bool = False, root: str = "", parent=None):
+                 search: dict | None = None, guarded: bool = False, root: str = "", can_save: bool = False,
+                 attached: list[dict] | None = None, parent=None):
         """`question` is what the user typed, without attached files. `guarded`: the chat holds files, so
         nothing goes to a search engine before the user has seen it and agreed. `root`: the folder the model
-        may read."""
+        may read. `can_save`: it may propose documents, also as copies of the `attached` files."""
         super().__init__(parent)
         self.base_url, self.model, self.messages, self.search = base_url, model, messages, search
         self.question, self.guarded, self.root = question, guarded, root
+        self.can_save, self.attached = can_save, {f["name"]: f for f in attached or []}
+        self.saves = 0
         self.declined = False
 
     def run(self) -> None:
         try:
-            if (self.search or self.root) and self._model_calls_tools():
+            if (self.search or self.root or self.can_save) and self._model_calls_tools():
                 self._run_with_tool()
                 return
-            if self.root:
-                self.folder_unusable.emit()
+            if self.root or self.can_save:
+                self.tools_unusable.emit()
             self._stream(self._with_search() if self.search else self.messages)
         except (httpx.HTTPError, ValueError) as e:
             self.failed.emit(str(e))
@@ -148,6 +163,8 @@ class ChatWorker(QThread):
             offered = [websearch.tool(e) for e in engines] if searches < MAX_SEARCHES else []
             if self.root and steps < folder.MAX_STEPS and read < folder.MAX_ANSWER_CHARS:
                 offered += folder.definitions()
+            if self.can_save and self.saves < export.MAX_SAVES:
+                offered.append(export.definition())
             done = self._stream(messages, offered or None)  # without tools it has to answer
             if done is None:
                 return
@@ -159,7 +176,9 @@ class ChatWorker(QThread):
             messages.append({"role": "assistant", "content": text, "tool_calls": calls})
             for call in calls:
                 name, raw = call["function"]["name"], call["function"]["arguments"]
-                if name in folder.NAMES:
+                if name == export.SAVE:
+                    content = self._save(export.arguments(raw))
+                elif name in folder.NAMES:
                     steps += 1
                     if steps > folder.MAX_STEPS or read >= folder.MAX_ANSWER_CHARS:
                         content = "No more files can be opened for this answer. Answer with what you have."
@@ -176,9 +195,49 @@ class ChatWorker(QThread):
     def _use_folder(self, name: str, args: dict) -> str:
         self.folder_started.emit({"tool": name, **args})
         content, error = folder.run(self.root, name, args)
+        if self.can_save and name == folder.READ and not error:
+            content += export.copy_hint(args["path"])
         self.guarded = True  # from here on the model knows what is in the folder
         self.folder_done.emit(error)
         return content
+
+    def _save(self, args: dict) -> str:
+        """Have the user look at the proposed document; returns what the model is told."""
+        self.saves += 1
+        try:
+            proposal = self._proposal(args)
+        except folder.FolderError as e:
+            self.saved.emit({"tool": export.SAVE, "path": export.safe_name(args["filename"]), "error": str(e)})
+            return f"Nothing was saved: {e}"
+        request = SaveRequest(proposal)
+        self.save_needed.emit(request)
+        request.answered.wait()
+        entry = {"tool": export.SAVE, "path": request.path or proposal.name, "error": request.error,
+                 "declined": not request.path and not request.error}
+        self.saved.emit(entry)
+        if request.path:
+            return f"The user saved the document as {Path(request.path).name}. Do not repeat its content."
+        self.saves = export.MAX_SAVES  # no more offers
+        return f"Saving failed: {request.error}" if request.error else "The user chose not to save the document."
+
+    def _proposal(self, args: dict) -> export.Proposal:
+        """The document the model asked for. A copy takes the file's own text, not the model's retelling."""
+        name, source = export.safe_name(args["filename"]), args["copy_of"]
+        if not source:
+            if not args["content"]:
+                raise folder.FolderError("Give either content or copy_of.")
+            return export.Proposal(name, args["content"], markdown=True)
+        attached = self.attached.get(source) or self.attached.get(Path(source).name)
+        if attached:
+            text, cut = attached["text"], attached.get("truncated", False)
+        elif self.root:
+            text, cut = folder.text_of(self.root, source)
+            self.guarded = True
+        else:
+            raise folder.FolderError(f"There is no file called {source}.")
+        if cut:
+            raise folder.FolderError("Only the beginning of that file is available, so it cannot be copied whole.")
+        return export.Proposal(name, text, markdown=source.lower().endswith(".md"), source=source)
 
     def _search(self, engine: str, raw_arguments, found: list) -> str:
         query = websearch.tool_query(raw_arguments) or self.question[:200]
@@ -537,6 +596,11 @@ class ChatPage(QWidget):
             case folder.SEARCH:
                 text = self.tr("Searching files for \"%1\"") if running else self.tr("Searched files for \"%1\"")
                 what = used["query"]
+            case export.SAVE:
+                if used.get("declined"):
+                    return self.tr("You did not save %1").replace("%1", used["path"])
+                text = self.tr("Saved %1") if not used.get("error") else self.tr("Not saved: %1")
+                what = used["path"]
             case _:
                 text = self.tr("Reading %1") if running else self.tr("Read %1")
                 what = used["path"]
@@ -634,7 +698,9 @@ class ChatPage(QWidget):
             elif m.meta.get("files"):  # unlike pictures, files go with every later request: follow-ups need them
                 content = documents.prompt(content, m.meta["files"])
             history.append({"role": m.role, "content": content})
-        guarded = any(m.meta.get("files") or any("tool" in t for t in m.meta.get("tools", [])) for m in messages)
+        guarded = any(m.meta.get("files") or any(t.get("tool") in folder.NAMES for t in m.meta.get("tools", []))
+                      for m in messages)
+        attached = [f for m in messages for f in m.meta.get("files", [])]
         history = [m for m in history if m["content"]]  # a failed reply keeps only the trace of its tools
         if image_parts:  # only the message being answered carries its pictures
             history[-1]["content"] = [{"type": "text", "text": history[-1]["content"]}, *image_parts]
@@ -644,10 +710,12 @@ class ChatPage(QWidget):
                    "lang": (self.settings.language or QLocale().name())[:2].lower() or "en"}
                   if engines else None)
         self.worker = ChatWorker(self.manager.base_url, self.manager.model_id, history, text, search, guarded,
-                                 self.settings.tool_folder, self)
+                                 self.settings.tool_folder, self.settings.tool_save, attached, self)
+        self.worker.save_needed.connect(self._ask_save)
+        self.worker.saved.connect(self._on_saved)
         self.worker.folder_started.connect(self._on_folder_started)
         self.worker.folder_done.connect(self._on_folder_done)
-        self.worker.folder_unusable.connect(self._on_folder_unusable)
+        self.worker.tools_unusable.connect(self._on_tools_unusable)
         self.worker.approval_needed.connect(self._ask_approval)
         self.worker.search_declined.connect(self._on_search_declined)
         self.worker.search_started.connect(self._on_search_started)
@@ -769,6 +837,8 @@ class ChatPage(QWidget):
         shown = [names[i] for i in allowed]
         if st.tool_folder:
             shown.append(self.tr("reading %1").replace("%1", st.tool_folder))
+        if st.tool_save:
+            shown.append(self.tr("creating documents"))
         theme.set_flag(self.tools_btn, "on", bool(shown))
         self.tools_btn.setToolTip(
             self.tr("Tools: allowed for the model: %1").replace("%1", ", ".join(shown))
@@ -815,11 +885,14 @@ class ChatPage(QWidget):
             another.setCursor(Qt.CursorShape.PointingHandCursor)
             row(another)
             another.clicked.connect(lambda: (menu.close(), self._choose_folder()))
-        for box in (none, *boxes.values(), no_folder, reading):
+        saving = QCheckBox(self.tr("Allow creating documents (asks every time)"))
+        row(saving)
+        for box in (none, *boxes.values(), no_folder, reading, saving):
             box.setObjectName("MenuCheck")
 
         def sync() -> None:
-            no_folder.setChecked(not st.tool_folder)
+            no_folder.setChecked(not st.tool_folder and not st.tool_save)
+            saving.setChecked(st.tool_save)
             reading.setChecked(bool(st.tool_folder))
             name = Path(st.tool_folder).name or st.tool_folder
             reading.setText(self.tr("Allow reading \"%1\"").replace("%1", name) if st.tool_folder
@@ -839,8 +912,8 @@ class ChatPage(QWidget):
             self._refresh_tools()
             sync()
 
-        def forbid_folder() -> None:
-            st.tool_folder = ""
+        def forbid_files() -> None:
+            st.tool_folder, st.tool_save = "", False
             st.save()
             self._refresh_tools()
             sync()
@@ -850,9 +923,19 @@ class ChatPage(QWidget):
                 menu.close()
                 self._choose_folder()
             else:
-                forbid_folder()
+                st.tool_folder = ""
+                st.save()
+                self._refresh_tools()
+                sync()
 
-        no_folder.clicked.connect(forbid_folder)
+        def saving_clicked(on: bool) -> None:
+            st.tool_save = on
+            st.save()
+            self._refresh_tools()
+            sync()
+
+        saving.clicked.connect(saving_clicked)
+        no_folder.clicked.connect(forbid_files)
         reading.clicked.connect(reading_clicked)
         none.clicked.connect(lambda: changed(None, True))
         for tool_id, box in boxes.items():
@@ -900,9 +983,72 @@ class ChatPage(QWidget):
         self._update_tools()
         self._update_live()
 
-    def _on_folder_unusable(self) -> None:
-        self.notice = self.tr("This model cannot use tools, so it cannot look into the folder. Attach the file instead.")
+    def _on_tools_unusable(self) -> None:
+        self.notice = self.tr("This model cannot use tools, so it cannot open the folder or save documents. "
+                              "Attach files to the message instead.")
         self._render()
+
+    def _on_saved(self, used: dict) -> None:
+        self.trace.append(used)
+        self._update_tools()
+        self._update_live()
+
+    def _ask_save(self, request: SaveRequest) -> None:
+        try:
+            if self._confirm_save(request.proposal):
+                self._save_as(request)
+        finally:
+            request.answered.set()  # the worker waits for this, whatever happened here
+
+    def _confirm_save(self, proposal: export.Proposal) -> bool:
+        """Show the document before anything touches the disk."""
+        dialog = QDialog(self)
+        dialog.setWindowTitle(self.tr("Chata"))
+        title = next((s.title for s in self.store.sessions() if s.id == self.answering), "")
+        label = QLabel(self.tr("In the chat \"%1\" the model made a document: %2").replace("%2", proposal.name)
+                       .replace("%1", title))
+        label.setTextFormat(Qt.TextFormat.PlainText)
+        label.setWordWrap(True)
+        origin = QLabel(
+            self.tr("Text copied unchanged from %1.").replace("%1", proposal.source) if proposal.source
+            else self.tr("Text written by the model. Check it: if it was meant to copy a file, it may differ."))
+        origin.setTextFormat(Qt.TextFormat.PlainText)
+        origin.setWordWrap(True)
+        origin.setStyleSheet(f"color: {theme.MUTED};")
+        preview = QPlainTextEdit()
+        preview.setPlainText(proposal.content)
+        preview.setReadOnly(True)
+        buttons = QDialogButtonBox()
+        buttons.addButton(self.tr("Save…"), QDialogButtonBox.ButtonRole.AcceptRole)
+        buttons.addButton(self.tr("Don't save"), QDialogButtonBox.ButtonRole.RejectRole)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout_ = QVBoxLayout(dialog)
+        layout_.addWidget(label)
+        layout_.addWidget(origin)
+        layout_.addWidget(preview, 1)
+        layout_.addWidget(buttons)
+        dialog.resize(560, 460)
+        QApplication.alert(self.window())
+        return dialog.exec() == QDialog.DialogCode.Accepted
+
+    def _save_as(self, request: SaveRequest) -> None:
+        proposal = request.proposal
+        start = self.settings.tool_folder or QStandardPaths.writableLocation(
+            QStandardPaths.StandardLocation.DocumentsLocation)
+        suffix = Path(proposal.name).suffix
+        chosen, _ = QFileDialog.getSaveFileName(
+            self, self.tr("Save the document"), str(export.unused(Path(start) / proposal.name)), f"*{suffix}")
+        if not chosen:
+            return
+        path = Path(chosen)
+        if path.suffix.lower() not in export.SUFFIXES:  # the dialog did not ask about this name, so do not overwrite
+            path = export.unused(path.with_name(path.name + suffix))
+        try:
+            export.write(path, proposal)
+            request.path = str(path)
+        except (OSError, ValueError) as e:
+            request.error = str(e)
 
     def _on_sources(self, results: list) -> None:
         self.found = results

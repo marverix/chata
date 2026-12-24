@@ -36,6 +36,7 @@
 | **Chat** | Saved conversations, Markdown tables and lists, collapsible reasoning. |
 | **Files** | Attach text, PDF, Office and OpenDocument files and ask about them. |
 | **Folder access** | Let the model search and read one folder you choose (read only, off by default). |
+| **Documents** | The model can prepare a Word, OpenDocument, Markdown or text file; you preview it and choose where to save it. |
 | **Images** | Attach, paste or drop pictures when the model can see (vision-language models). |
 | **Web search, on your terms** | Allow Wikipedia and/or LangSearch; the model decides when to search and cites its sources. |
 | **Stays out of the way** | Lives in the tray, shows when an answer is being written, and notifies you when it is ready. |

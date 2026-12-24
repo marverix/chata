@@ -62,6 +62,20 @@ parts. It cannot change anything.
 
 Choose a folder with only what you want the model to see.
 
+## Creating documents
+
+Ask for a document ("write me a plan and save it as a Word file", "turn notes.txt into a DOCX") and the model can
+prepare one. Turn it on with the wrench next to **Send**: **Allow creating documents (asks every time)**.
+
+- You see the text first. Nothing is written until you press **Save…** and choose where in the usual file dialog.
+  The model cannot pick the place or write files by itself.
+- Formats: Word (DOCX), OpenDocument (ODT), Markdown and plain text.
+- The suggested name never points at an existing file.
+- A conversion copies the text of an attached file, or of a file in your [folder](#reading-a-folder), unchanged.
+  Only the text is carried over: the original layout, fonts and pictures are not. Small models sometimes retype a
+  file instead of copying it; the preview says which happened, so check it.
+- It needs a model that can call tools.
+
 ## Images
 
 With a vision-language model the paperclip takes pictures too, and you can paste them. PNG, JPEG and WebP work,

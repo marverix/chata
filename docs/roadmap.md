@@ -43,8 +43,8 @@ Putting a whole folder into the context is not planned. Local hardware processes
 
 ## 2. Creating files
 
-- Save as TXT, Markdown or DOCX; possibly PDF and XLSX later.
-- Every save has a preview and a confirmation, and does not overwrite by default.
+- Save as TXT, Markdown, DOCX or ODT (**done**, see [Chat](chat.md#creating-documents)); possibly PDF and XLSX later.
+- Every save has a preview and a confirmation, and does not overwrite by default. **Done**.
 - Plain DOCX output can use a bundled library such as `python-docx`, without any external program.
 
 ## 3. Internet

@@ -73,6 +73,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 | `chat/websearch.py` | Chat web search: Wikipedia (no key) or LangSearch API; builds the prompt with results |
 | `chat/sessions.py` | SQLite chat sessions (messages keep the paths of their images) |
 | `chat/folder.py` | The model's read-only folder tools (`list_files`, `search_files`, `read_file`) and their limits (no Qt) |
+| `chat/export.py` | The `save_document` tool: names, Markdown to DOCX and ODT (no Qt) |
 | `chat/formats.py` | The text inside a file: plain text, PDF, RTF, DOCX/XLSX/PPTX, ODT/ODS/ODP (no Qt) |
 | `chat/documents.py` | Attached files: share the size budget, build the prompt (no Qt) |
 | `chat/attachments.py` | Attached images: copy or reference, shrink and encode for the model, thumbnails (Pillow, no Qt) |
@@ -220,6 +221,15 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 - Any folder call sets `guarded`, and the `tool` entries in a reply's `meta` keep later messages guarded.
 - Tool results are not re-sent in later turns, only the answer; the model reads again if it needs to.
 - Checked end to end on LFM3-1.7B and Qwen3.5-4B (CPU) with tiny files.
+
+## Creating documents
+
+- The model only proposes (`save_document`: name, and content or `copy_of`). The GUI shows the text, then the user
+  picks the path in the save dialog. Never let the model choose a path or write without that.
+- Off by default (`Settings.tool_save`).
+- `copy_of` takes the file's own text. LFM3 retyped a file instead and lost a Polish letter, hence the hint appended
+  to `read_file` results (`export.copy_hint`) and the line in the preview saying where the text came from.
+- Model-written text is Markdown with line breaks kept; copied text is kept line by line unless it is `.md`.
 
 ## Images in the chat
 
