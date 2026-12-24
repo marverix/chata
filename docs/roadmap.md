@@ -34,8 +34,9 @@ network needs a confirmation that shows exactly what will be sent. Saving a file
 
 - Attach a single file to the chat (text, PDF, DOCX). Useful even with models that cannot call tools. **Done**,
   see [Chat](chat.md#files).
-- Permission for a folder: list files, search their contents, read them in parts.
-- The chat shows what the model has read.
+- Permission for a folder: list files, search their contents, read them in parts. **Done**, see
+  [Chat](chat.md#reading-a-folder).
+- The chat shows what the model has read. **Done**.
 
 Putting a whole folder into the context is not planned. Local hardware processes long prompts slowly (about 50 s for
 7,000 tokens on an Intel Iris Xe), so the model should search first and read only what it needs.

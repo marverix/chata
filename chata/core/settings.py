@@ -18,6 +18,7 @@ class Settings:
     hf_token: str = ""  # Hugging Face access token, optional
     enabled_tools: list[str] = field(default_factory=list)  # permissions given to the model in the chat, see chata.chat.tools
     langsearch_api_key: str = ""
+    tool_folder: str = ""  # the folder the model may read with its tools; empty = none
     image_copy: bool = True  # keep our own copy of attached images (else only the path to the original)
     image_downscale: bool = True  # shrink big images before the model gets them: faster, fewer tokens
 

@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 
 from chata.ui import server_manager as sm
 from chata.llm import reasoning
-from chata.chat import attachments, documents, tools, websearch
+from chata.chat import attachments, documents, folder, tools, websearch
 from chata.chat.sessions import SessionStore
 from chata.core.settings import Settings
 from chata.models import downloader, layout
@@ -62,22 +62,28 @@ class ChatWorker(QThread):
     sources = Signal(object)  # list[websearch.Result] actually given to the model
     approval_needed = Signal(str, str, object)  # engine, query, Approval
     search_declined = Signal(str, str)  # engine, query
+    folder_started = Signal(object)  # the trace entry: {"tool", "path", "query", "part"}
+    folder_done = Signal(str)  # why it failed, or ""
+    folder_unusable = Signal()  # a folder is allowed but the model cannot call tools
 
     def __init__(self, base_url: str, model: str, messages: list[dict], question: str,
-                 search: dict | None = None, guarded: bool = False, parent=None):
+                 search: dict | None = None, guarded: bool = False, root: str = "", parent=None):
         """`question` is what the user typed, without attached files. `guarded`: the chat holds files, so
-        nothing goes to a search engine before the user has seen it and agreed."""
+        nothing goes to a search engine before the user has seen it and agreed. `root`: the folder the model
+        may read."""
         super().__init__(parent)
         self.base_url, self.model, self.messages, self.search = base_url, model, messages, search
-        self.question, self.guarded = question, guarded
+        self.question, self.guarded, self.root = question, guarded, root
         self.declined = False
 
     def run(self) -> None:
         try:
-            if self.search and self._model_calls_tools():
+            if (self.search or self.root) and self._model_calls_tools():
                 self._run_with_tool()
-            else:
-                self._stream(self._with_search() if self.search else self.messages)
+                return
+            if self.root:
+                self.folder_unusable.emit()
+            self._stream(self._with_search() if self.search else self.messages)
         except (httpx.HTTPError, ValueError) as e:
             self.failed.emit(str(e))
 
@@ -132,46 +138,67 @@ class ChatWorker(QThread):
         return not self.declined
 
     def _run_with_tool(self) -> None:
-        """The model may call the search tools it was allowed (a few times at most); we run them and hand the results back."""
+        """The model may call the tools it was allowed (a few times at most); we run them and hand the results
+        back."""
         messages = list(self.messages)
         found: list[websearch.Result] = []  # every result so far; the [n] numbers refer to this list
-        searches = 0
+        searches = steps = read = 0
+        engines = self.search["engines"] if self.search else []
         while True:
-            engines = self.search["engines"]
-            offered = [websearch.tool(e) for e in engines] if searches < MAX_SEARCHES else None  # then it has to answer
-            done = self._stream(messages, offered)
+            offered = [websearch.tool(e) for e in engines] if searches < MAX_SEARCHES else []
+            if self.root and steps < folder.MAX_STEPS and read < folder.MAX_ANSWER_CHARS:
+                offered += folder.definitions()
+            done = self._stream(messages, offered or None)  # without tools it has to answer
             if done is None:
                 return
             text, calls = done
-            calls = [c for c in calls if websearch.engine_for_tool(c["function"]["name"]) in engines]
-            if not calls or offered is None:
+            names = {t["function"]["name"] for t in offered}
+            calls = [c for c in calls if c["function"]["name"] in names]
+            if not calls:
                 return
             messages.append({"role": "assistant", "content": text, "tool_calls": calls})
             for call in calls:
-                searches += 1
-                engine = websearch.engine_for_tool(call["function"]["name"])
-                query = websearch.tool_query(call["function"]["arguments"]) or self.question[:200]
-                if not self._may_search(engine, query):
-                    searches = MAX_SEARCHES  # no more offers
-                    messages.append({"role": "tool", "tool_call_id": call.get("id", ""),
-                                     "content": "The user did not allow this search. Answer without it."})
-                    continue
-                self.search_started.emit(engine, query)
-                try:
-                    results = websearch.search(query, engine, self.search["api_key"], lang=self.search["lang"])
-                except websearch.SearchError as e:
-                    self.search_done.emit(0, str(e))
-                    content = f"The web search failed: {e}"
+                name, raw = call["function"]["name"], call["function"]["arguments"]
+                if name in folder.NAMES:
+                    steps += 1
+                    if steps > folder.MAX_STEPS or read >= folder.MAX_ANSWER_CHARS:
+                        content = "No more files can be opened for this answer. Answer with what you have."
+                    else:
+                        content = self._use_folder(name, folder.arguments(raw))
+                        read += len(content)
                 else:
-                    numbered = []
-                    for r in results:
-                        if r not in found:
-                            found.append(r)
-                        numbered.append((found.index(r) + 1, r))
-                    self.sources.emit(list(found))
-                    self.search_done.emit(len(results), "")
-                    content = websearch.tool_result(numbered)
+                    searches += 1
+                    content = self._search(websearch.engine_for_tool(name), raw, found)
+                    if self.declined:
+                        searches = MAX_SEARCHES  # no more offers
                 messages.append({"role": "tool", "tool_call_id": call.get("id", ""), "content": content})
+
+    def _use_folder(self, name: str, args: dict) -> str:
+        self.folder_started.emit({"tool": name, **args})
+        content, error = folder.run(self.root, name, args)
+        self.guarded = True  # from here on the model knows what is in the folder
+        self.folder_done.emit(error)
+        return content
+
+    def _search(self, engine: str, raw_arguments, found: list) -> str:
+        query = websearch.tool_query(raw_arguments) or self.question[:200]
+        if not self._may_search(engine, query):
+            return ("The user saw the query and refused this search. Say that the search was not allowed, "
+                    "and answer from what you already know.")
+        self.search_started.emit(engine, query)
+        try:
+            results = websearch.search(query, engine, self.search["api_key"], lang=self.search["lang"])
+        except websearch.SearchError as e:
+            self.search_done.emit(0, str(e))
+            return f"The web search failed: {e}"
+        numbered = []
+        for r in results:
+            if r not in found:
+                found.append(r)
+            numbered.append((found.index(r) + 1, r))
+        self.sources.emit(list(found))
+        self.search_done.emit(len(results), "")
+        return websearch.tool_result(numbered)
 
     def _with_search(self) -> list[dict]:
         """The history with web results put in front of the last question; unchanged if search fails."""
@@ -441,7 +468,7 @@ class ChatPage(QWidget):
             thinking, answer = reasoning.split_stored(m.content)
             reply = ModelMessage(m.meta.get("model", ""), size)
             for used in m.meta.get("tools", []):
-                reply.add_tool(self._tool_text(used))
+                reply.add_tool(self._tool_text(used), icon_name=self._tool_icon(used))
             if thinking:
                 key = f"{self.session_id}:{i}"
                 block = reply.add_thinking(self.tr("Thinking"), key in self.expanded)
@@ -476,7 +503,7 @@ class ChatPage(QWidget):
         self.live.clear_tools()
         for i, used in enumerate(self.trace):
             running = self.searching and i == len(self.trace) - 1
-            self.live.add_tool(self._tool_text(used, running), running)
+            self.live.add_tool(self._tool_text(used, running), running, self._tool_icon(used))
 
     def _update_live(self) -> None:
         live = self.live
@@ -498,7 +525,31 @@ class ChatPage(QWidget):
         live.activity.set_text(self.tr("Writing") if self.reply else self.tr("Waiting for the model"))
         live.activity.setVisible(not self.searching and not reasoning_now)
 
+    @staticmethod
+    def _tool_icon(used: dict) -> str:
+        return "file" if "tool" in used else "globe"
+
+    def _folder_text(self, used: dict, running: bool) -> str:
+        match used["tool"]:
+            case folder.LIST:
+                text = self.tr("Listing files: %1") if running else self.tr("Listed files: %1")
+                what = used["path"] or "/"
+            case folder.SEARCH:
+                text = self.tr("Searching files for \"%1\"") if running else self.tr("Searched files for \"%1\"")
+                what = used["query"]
+            case _:
+                text = self.tr("Reading %1") if running else self.tr("Read %1")
+                what = used["path"]
+                if used["part"] > 1:
+                    what = self.tr("%1, part %2").replace("%1", what).replace("%2", str(used["part"]))
+        text = text.replace("%1", what)
+        if used.get("error"):
+            return text + " · " + self.tr("failed: %1").replace("%1", used["error"])
+        return text
+
     def _tool_text(self, used: dict, running: bool = False) -> str:
+        if "tool" in used:
+            return self._folder_text(used, running)
         name = {websearch.WIKIPEDIA: "Wikipedia", websearch.LANGSEARCH: "LangSearch"}.get(used["engine"], used["engine"])
         if running:
             text = self.tr("Searching %1: \"%2\"")
@@ -583,7 +634,7 @@ class ChatPage(QWidget):
             elif m.meta.get("files"):  # unlike pictures, files go with every later request: follow-ups need them
                 content = documents.prompt(content, m.meta["files"])
             history.append({"role": m.role, "content": content})
-        guarded = any(m.meta.get("files") for m in messages)
+        guarded = any(m.meta.get("files") or any("tool" in t for t in m.meta.get("tools", [])) for m in messages)
         history = [m for m in history if m["content"]]  # a failed reply keeps only the trace of its tools
         if image_parts:  # only the message being answered carries its pictures
             history[-1]["content"] = [{"type": "text", "text": history[-1]["content"]}, *image_parts]
@@ -592,7 +643,11 @@ class ChatPage(QWidget):
         search = ({"engines": engines, "api_key": self.settings.langsearch_api_key,
                    "lang": (self.settings.language or QLocale().name())[:2].lower() or "en"}
                   if engines else None)
-        self.worker = ChatWorker(self.manager.base_url, self.manager.model_id, history, text, search, guarded, self)
+        self.worker = ChatWorker(self.manager.base_url, self.manager.model_id, history, text, search, guarded,
+                                 self.settings.tool_folder, self)
+        self.worker.folder_started.connect(self._on_folder_started)
+        self.worker.folder_done.connect(self._on_folder_done)
+        self.worker.folder_unusable.connect(self._on_folder_unusable)
         self.worker.approval_needed.connect(self._ask_approval)
         self.worker.search_declined.connect(self._on_search_declined)
         self.worker.search_started.connect(self._on_search_started)
@@ -684,7 +739,7 @@ class ChatPage(QWidget):
             box.setText(self.tr("In the chat \"%1\" the model wants to send this to %2:").replace("%2", name)
                         .replace("%1", title) + f"\n\n{query}")
             box.setInformativeText(self.tr(
-                "The chat has attached files. Check that the query holds nothing from them that should stay "
+                "The model has read files in this chat. Check that the query holds nothing from them that should stay "
                 "on this computer."))
             send = box.addButton(self.tr("Send"), QMessageBox.ButtonRole.AcceptRole)
             box.setDefaultButton(box.addButton(self.tr("Don't send"), QMessageBox.ButtonRole.RejectRole))
@@ -705,14 +760,19 @@ class ChatPage(QWidget):
         return what the model may use now."""
         st = self.settings
         allowed = tools.allowed(st.enabled_tools, st.langsearch_api_key)
-        if allowed != st.enabled_tools:
+        gone = bool(st.tool_folder) and not Path(st.tool_folder).is_dir()
+        if allowed != st.enabled_tools or gone:
             st.enabled_tools = allowed
+            st.tool_folder = "" if gone else st.tool_folder
             st.save()
         names = {p.id: p.name for p in tools.PERMISSIONS}
-        theme.set_flag(self.tools_btn, "on", bool(allowed))
+        shown = [names[i] for i in allowed]
+        if st.tool_folder:
+            shown.append(self.tr("reading %1").replace("%1", st.tool_folder))
+        theme.set_flag(self.tools_btn, "on", bool(shown))
         self.tools_btn.setToolTip(
-            self.tr("Tools: allowed for the model: %1").replace("%1", ", ".join(names[i] for i in allowed))
-            if allowed else self.tr("Tools: none allowed for the model"))
+            self.tr("Tools: allowed for the model: %1").replace("%1", ", ".join(shown))
+            if shown else self.tr("Tools: none allowed for the model"))
         return allowed
 
     def _open_tools(self) -> None:
@@ -742,10 +802,28 @@ class ChatPage(QWidget):
             boxes[perm.id] = QCheckBox(label)
             boxes[perm.id].setEnabled(usable)
             row(boxes[perm.id])
-        for box in (none, *boxes.values()):
+        title = QLabel(self.tr("Files on this computer"))
+        title.setObjectName("MenuTitle")
+        row(title)
+        no_folder = QCheckBox(self.tr("Don't allow"))
+        row(no_folder)
+        reading = QCheckBox()
+        row(reading)
+        if st.tool_folder:  # ticking it off is the same as "Don't allow"; another folder has its own line
+            another = QPushButton(self.tr("Choose another folder…"))
+            another.setObjectName("MenuLink")
+            another.setCursor(Qt.CursorShape.PointingHandCursor)
+            row(another)
+            another.clicked.connect(lambda: (menu.close(), self._choose_folder()))
+        for box in (none, *boxes.values(), no_folder, reading):
             box.setObjectName("MenuCheck")
 
         def sync() -> None:
+            no_folder.setChecked(not st.tool_folder)
+            reading.setChecked(bool(st.tool_folder))
+            name = Path(st.tool_folder).name or st.tool_folder
+            reading.setText(self.tr("Allow reading \"%1\"").replace("%1", name) if st.tool_folder
+                            else self.tr("Allow reading a folder…"))
             none.setChecked(not st.enabled_tools)
             for tool_id, box in boxes.items():
                 box.setChecked(tool_id in st.enabled_tools)
@@ -761,6 +839,21 @@ class ChatPage(QWidget):
             self._refresh_tools()
             sync()
 
+        def forbid_folder() -> None:
+            st.tool_folder = ""
+            st.save()
+            self._refresh_tools()
+            sync()
+
+        def reading_clicked(on: bool) -> None:
+            if on:
+                menu.close()
+                self._choose_folder()
+            else:
+                forbid_folder()
+
+        no_folder.clicked.connect(forbid_folder)
+        reading.clicked.connect(reading_clicked)
         none.clicked.connect(lambda: changed(None, True))
         for tool_id, box in boxes.items():
             box.clicked.connect(lambda on, t=tool_id: changed(t, on))
@@ -768,6 +861,14 @@ class ChatPage(QWidget):
         menu.adjustSize()
         size = menu.sizeHint()
         menu.exec(self.tools_btn.mapToGlobal(QPoint(self.tools_btn.width() - size.width(), -size.height() - 6)))
+
+    def _choose_folder(self) -> None:
+        chosen = QFileDialog.getExistingDirectory(self, self.tr("Folder the model may read"),
+                                                  self.settings.tool_folder)
+        if chosen:
+            self.settings.tool_folder = str(Path(chosen).resolve())
+            self.settings.save()
+        self._refresh_tools()
 
     def showEvent(self, event) -> None:  # the key or the selected model may have changed meanwhile
         self._refresh_tools()
@@ -786,6 +887,22 @@ class ChatPage(QWidget):
         self.trace[-1].update(count=count, error=error)
         self._update_tools()
         self._update_live()
+
+    def _on_folder_started(self, used: dict) -> None:
+        self.searching = True
+        self.trace.append(used)
+        self._update_tools()
+        self._update_live()
+
+    def _on_folder_done(self, error: str) -> None:
+        self.searching = False
+        self.trace[-1]["error"] = error
+        self._update_tools()
+        self._update_live()
+
+    def _on_folder_unusable(self) -> None:
+        self.notice = self.tr("This model cannot use tools, so it cannot look into the folder. Attach the file instead.")
+        self._render()
 
     def _on_sources(self, results: list) -> None:
         self.found = results

@@ -153,10 +153,10 @@ class Activity(QWidget):
 class ToolLine(QWidget):
     """The trace a tool leaves in the reply: what was asked, and how it went."""
 
-    def __init__(self, text: str, size: int, running: bool):
+    def __init__(self, text: str, size: int, running: bool, icon_name: str):
         super().__init__()
         icon = QLabel()
-        icon.setPixmap(icons.pixmap("globe", theme.MUTED, 18))
+        icon.setPixmap(icons.pixmap(icon_name, theme.MUTED, 18))
         label = _line_label(size)
         label.setText(text)
         label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -294,8 +294,8 @@ class ModelMessage(QWidget):
     def set_max_width(self, width: int) -> None:
         self.bubble.setFixedWidth(width)  # fixed, so the bubble does not twitch while the reply grows
 
-    def add_tool(self, text: str, running: bool = False) -> None:
-        self.tools.addWidget(ToolLine(text, self.size_px, running))
+    def add_tool(self, text: str, running: bool = False, icon_name: str = "globe") -> None:
+        self.tools.addWidget(ToolLine(text, self.size_px, running, icon_name))
 
     def clear_tools(self) -> None:
         while item := self.tools.takeAt(0):

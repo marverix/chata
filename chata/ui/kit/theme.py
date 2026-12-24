@@ -117,6 +117,8 @@ QPushButton#IconBtn[on="true"] {{ border-color: {INK}; background: {HOVER}; }}
 #MenuTitle {{ color: {MUTED}; font-weight: 700; font-size: 13px; padding: 8px 14px 4px 14px; }}
 #MenuCheck {{ padding: 8px 14px; }}
 #MenuCheck:hover {{ background: {HOVER}; }}
+QPushButton#MenuLink {{ border: 0; border-radius: 0; background: transparent; text-align: left; padding: 8px 14px; }}
+QPushButton#MenuLink:hover {{ background: {HOVER}; }}
 QPlainTextEdit[composer="true"] {{ padding: 4px 10px; }}
 
 QScrollArea#Transcript {{ background: {PANEL}; border: 1.5px solid {LINE}; border-radius: 14px; }}

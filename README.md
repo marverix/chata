@@ -35,6 +35,7 @@
 | **Model library** | Search Hugging Face, download with progress and cancel, verify files, start a model with one click. |
 | **Chat** | Saved conversations, Markdown tables and lists, collapsible reasoning. |
 | **Files** | Attach text, PDF, Office and OpenDocument files and ask about them. |
+| **Folder access** | Let the model search and read one folder you choose (read only, off by default). |
 | **Images** | Attach, paste or drop pictures when the model can see (vision-language models). |
 | **Web search, on your terms** | Allow Wikipedia and/or LangSearch; the model decides when to search and cites its sources. |
 | **Stays out of the way** | Lives in the tray, shows when an answer is being written, and notifies you when it is ready. |

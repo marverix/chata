@@ -72,6 +72,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 | `chat/tools.py` | Permissions the user gives the model (web search engines for now), shown in the chat's tools menu |
 | `chat/websearch.py` | Chat web search: Wikipedia (no key) or LangSearch API; builds the prompt with results |
 | `chat/sessions.py` | SQLite chat sessions (messages keep the paths of their images) |
+| `chat/folder.py` | The model's read-only folder tools (`list_files`, `search_files`, `read_file`) and their limits (no Qt) |
 | `chat/formats.py` | The text inside a file: plain text, PDF, RTF, DOCX/XLSX/PPTX, ODT/ODS/ODP (no Qt) |
 | `chat/documents.py` | Attached files: share the size budget, build the prompt (no Qt) |
 | `chat/attachments.py` | Attached images: copy or reference, shrink and encode for the model, thumbnails (Pillow, no Qt) |
@@ -209,6 +210,16 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
   system instruction does not stop them. Any new tool that sends data out must go through the same question.
 - The search query comes from `ChatWorker.question` (what the user typed), never from the message content, which
   starts with the file's text.
+
+## Folder tools
+
+- One folder, chosen in the tools menu (`Settings.tool_folder`, empty by default), read only. Every path goes
+  through `folder._inside` (resolved, inside the root, no hidden parts); a new tool must use it too.
+- Offered only to models with tool support, together with the search tools (`ChatWorker._run_with_tool`);
+  `MAX_STEPS` and `MAX_ANSWER_CHARS` bound an answer.
+- Any folder call sets `guarded`, and the `tool` entries in a reply's `meta` keep later messages guarded.
+- Tool results are not re-sent in later turns, only the answer; the model reads again if it needs to.
+- Checked end to end on LFM3-1.7B and Qwen3.5-4B (CPU) with tiny files.
 
 ## Images in the chat
 

@@ -41,6 +41,27 @@ Attach a document with the paperclip next to the message box, or drop it there. 
 - Long files take a while to process before the answer starts, especially on a small GPU or a CPU.
 - In a chat with files, every web search asks you first. See [Web search](web-search.md).
 
+## Reading a folder
+
+The model can look into one folder that you choose: list it, search file names and contents, and read files in
+parts. It cannot change anything.
+
+1. Click the wrench next to **Send**.
+2. Under **Files on this computer** pick **Allow reading a folder…**.
+
+<img src="images/tools-menu.png" alt="The tools menu" width="370">
+
+- Off until you choose a folder. The choice applies to all chats until you select **Don't allow**.
+- The model stays inside the folder: `..` and links that lead elsewhere do not work. Hidden files and folders
+  (names starting with a dot, such as `.env` or `.ssh`) are invisible to it.
+- Each reply keeps a line for every listing, search and file read.
+- One answer takes at most 6 such steps and about 30,000 characters.
+- It needs a model that can call tools (LFM3 and Qwen3.5 do; small Gemma models often ask instead of looking).
+  Otherwise the chat says so.
+- After the model has read from the folder, every web search in that chat asks you first.
+
+Choose a folder with only what you want the model to see.
+
 ## Images
 
 With a vision-language model the paperclip takes pictures too, and you can paste them. PNG, JPEG and WebP work,
