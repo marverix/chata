@@ -104,6 +104,13 @@ def test_failed_download_leaves_nothing(tmp_path):
     assert not list(tmp_path.iterdir())
 
 
+def test_stopped_download_leaves_nothing(tmp_path):
+    handler = lambda _: httpx.Response(200, content=b"data")
+    with pytest.raises(web.WebError, match="Stopped"):
+        web.download("https://a.test/a.bin", tmp_path / "a.bin", client(handler), cancelled=lambda: True)
+    assert not list(tmp_path.iterdir())
+
+
 @pytest.mark.parametrize("url, name", [
     ("https://a.test/files/Cennik%202026.pdf?x=1", "Cennik 2026.pdf"), ("https://a.test/", "download"),
     ("https://a.test/..%2F..%2Fetc", "etc"), ("https://a.test/.hidden", "hidden"),

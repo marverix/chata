@@ -162,6 +162,12 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 - QSS images (check mark, chevron) are rendered to PNG in `paths.ui_cache_dir()` at startup.
 - The logo mark is the server status: empty ring = stopped, green glow = running, amber pulse = starting,
   red = failed. The same mark is the window and tray icon. `MainWindow.tabs` is a `NavStack` (name kept).
+- While a reply is written `send_btn` is the Stop button (square icon, red on light red). Stopping the server
+  keeps its "close" icon: a different flow. `ChatWorker.stop` shuts the socket of the streaming request, which
+  ends a blocked read and makes the server abandon the generation; long tools check `cancelled`. A new blocking
+  step in the worker must be interruptible the same way.
+  The server notices only at the first token: a long prompt is still read to the end (about 110 s for 32k
+  characters on the CPU) and the next request waits for it.
 - The chat icon in the rail carries a dot (`ChatPage.badge_changed`, `NavStack.set_badge`): blue while an answer is
   being written, green when one has finished unseen, until its session is on screen in the active window. Amber is
   not used here because it means "server starting". If the window has no focus when an answer ends, the tray icon

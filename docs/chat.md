@@ -13,6 +13,8 @@
 - Your messages are on the right, the model's on the left, with its logo and name.
 - The button above the conversation changes the text size.
 - Animated dots show that the model is working: waiting, thinking, searching or writing.
+- While a reply is being written the send button becomes **Stop**. What was written so far stays, marked as
+  stopped. A running download is cancelled too. Enter never stops a reply.
 - A reply that used a tool keeps a line saying what was searched, where, and how it went.
 
 ## Reasoning

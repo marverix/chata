@@ -302,6 +302,10 @@ class ModelMessage(QWidget):
             item.widget().hide()
             item.widget().deleteLater()
 
+    def add_note(self, text: str, icon_name: str) -> None:
+        """A line under the reply about how it ended."""
+        self.body.addWidget(ToolLine(text, self.size_px, False, icon_name))
+
     def add_thinking(self, label: str, expanded: bool) -> ThinkingBlock:
         self.thinking = ThinkingBlock(label, self.size_px, expanded)
         self.body.insertWidget(1, self.thinking)  # under the tools

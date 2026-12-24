@@ -91,7 +91,8 @@ def check_url(url: str) -> None:
             raise WebError("Addresses on this computer or the local network are blocked.")
 
 
-def _fetch(url: str, sink, limit: int, seconds: float, client: httpx.Client | None) -> httpx.Response:
+def _fetch(url: str, sink, limit: int, seconds: float, client: httpx.Client | None,
+           cancelled=lambda: False) -> httpx.Response:
     """GET `url` into `sink`, checking every redirect. Returns the last response (its body is in `sink`)."""
     own = client is None
     client = client or httpx.Client(timeout=20)
@@ -107,6 +108,8 @@ def _fetch(url: str, sink, limit: int, seconds: float, client: httpx.Client | No
                     raise WebError(f"The server answered with error {r.status_code}.")
                 size = 0
                 for chunk in r.iter_bytes():
+                    if cancelled():
+                        raise WebError("Stopped by the user.")
                     size += len(chunk)
                     if size > limit:
                         raise WebError("It is too large.")
@@ -195,12 +198,13 @@ def html_text(html: str, base: str) -> tuple[str, list[str]]:
     return (f"{title}\n\n{body}" if title else body), parser.links[:MAX_LINKS]
 
 
-def read_page(url: str, client: httpx.Client | None = None) -> tuple[str, list[str]]:
+def read_page(url: str, client: httpx.Client | None = None,
+              cancelled=lambda: False) -> tuple[str, list[str]]:
     """(the text of a page or of an online document, links to files on it)."""
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "page"
         with path.open("wb") as sink:
-            response = _fetch(url, sink, formats.MAX_BYTES, _PAGE_SECONDS, client)
+            response = _fetch(url, sink, formats.MAX_BYTES, _PAGE_SECONDS, client, cancelled)
         kind = response.headers.get("content-type", "").split(";")[0].strip().lower()
         if kind in ("text/html", "application/xhtml+xml"):
             if path.stat().st_size > MAX_PAGE_BYTES:
@@ -239,13 +243,13 @@ def file_name(url: str) -> str:
     return name[-120:] or "download"
 
 
-def download(url: str, path: Path, client: httpx.Client | None = None) -> None:
+def download(url: str, path: Path, client: httpx.Client | None = None, cancelled=lambda: False) -> None:
     """Save `url` as `path` (which the user chose). A failed download leaves nothing behind."""
     partial = path.with_name(path.name + ".part")
     try:
         with partial.open("xb") as sink:
             try:
-                _fetch(url, sink, MAX_DOWNLOAD_BYTES, _DOWNLOAD_SECONDS, client)
+                _fetch(url, sink, MAX_DOWNLOAD_BYTES, _DOWNLOAD_SECONDS, client, cancelled)
             except BaseException:
                 sink.close()
                 partial.unlink()

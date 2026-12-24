@@ -2,6 +2,7 @@
 (through signals) whenever the user has to decide something.
 """
 import json
+import socket
 import threading
 from pathlib import Path
 
@@ -83,10 +84,22 @@ class ChatWorker(QThread):
         self.question, self.guarded, self.root = question, guarded, root
         self.can_save, self.attached = can_save, {f["name"]: f for f in attached or []}
         self.saves = 0
+        self.cancelled = threading.Event()  # the user pressed Stop
+        self._socket: socket.socket | None = None  # of the request being streamed
         self.pages, self.downloads, self.allowed = pages, downloads, web.Allowed(urls or [])
         self.file_links = web.Allowed()  # found on opened pages: may be downloaded, not opened
         self.loaded: dict[str, tuple[str, list[str]]] = {}  # url: (text, links) of opened pages
         self.declined = False
+
+    def stop(self) -> None:
+        """Called by the GUI thread. Cutting the connection ends a read that may otherwise wait for the next
+        keepalive, and tells the server to stop generating."""
+        self.cancelled.set()
+        if connection := self._socket:
+            try:
+                connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass  # already closed
 
     def run(self) -> None:
         try:
@@ -98,7 +111,8 @@ class ChatWorker(QThread):
                 self.tools_unusable.emit()
             self._stream(self._with_search() if self.search else self.messages)
         except (httpx.HTTPError, ValueError) as e:
-            self.failed.emit(str(e))
+            if not self.cancelled.is_set():  # a cut connection is what was asked for
+                self.failed.emit(str(e))
 
     def _model_calls_tools(self) -> bool:
         """Does the server's model have a chat template for tools? Then it decides itself when to search."""
@@ -108,33 +122,46 @@ class ChatWorker(QThread):
         except (httpx.HTTPError, ValueError):
             return False
 
-    def _stream(self, messages: list[dict], tools: list[dict] | None = None) -> tuple[str, list[dict]] | None:
-        """One streamed completion. Returns (the text written, the tool calls made), or None after a failure."""
-        body = {"model": self.model, "messages": messages, "stream": True}  # the server applies its own, larger limit
+    def _stream(self, messages: list[dict], tools: list[dict] | None = None, shown: bool = True,
+                **options) -> tuple[str, list[dict]] | None:
+        """One streamed completion. Returns (the text written, the tool calls made), or None after a failure or
+        Stop. `shown`: pass the text on to the page as it arrives."""
+        # No max_tokens unless given: the server applies its own, larger limit.
+        body = {"model": self.model, "messages": messages, "stream": True, **options}
         if tools:
             body["tools"] = tools
         text, calls = "", {}
+        if self.cancelled.is_set():
+            return None
         with httpx.stream("POST", f"{self.base_url}/chat/completions", json=body, timeout=None) as r:
             r.raise_for_status()
-            for line in r.iter_lines():
-                if not line.startswith("data: ") or line.endswith("[DONE]"):
-                    continue
-                event = json.loads(line[6:])
-                if "error" in event:
-                    self.failed.emit(event["error"].get("message", "error"))
-                    return None
-                choice = event["choices"][0]
-                if choice.get("finish_reason") == "length":
-                    self.truncated.emit(choice.get("chata_stop") or "length")
-                delta = choice["delta"]
-                if delta.get("reasoning_content"):
-                    self.thought.emit(delta["reasoning_content"])
-                if delta.get("content"):
-                    text += delta["content"]
-                    self.token.emit(delta["content"])
-                for call in delta.get("tool_calls") or []:  # the server sends each call whole
-                    calls[call["index"]] = {k: v for k, v in call.items() if k != "index"}
-        return text, [calls[i] for i in sorted(calls)]
+            network = r.extensions.get("network_stream")
+            self._socket = network.get_extra_info("socket") if network else None
+            try:
+                for line in r.iter_lines():
+                    if self.cancelled.is_set():
+                        return None
+                    if not line.startswith("data: ") or line.endswith("[DONE]"):
+                        continue
+                    event = json.loads(line[6:])
+                    if "error" in event:
+                        self.failed.emit(event["error"].get("message", "error"))
+                        return None
+                    choice = event["choices"][0]
+                    if shown and choice.get("finish_reason") == "length":
+                        self.truncated.emit(choice.get("chata_stop") or "length")
+                    delta = choice["delta"]
+                    if shown and delta.get("reasoning_content"):
+                        self.thought.emit(delta["reasoning_content"])
+                    if delta.get("content"):
+                        text += delta["content"]
+                        if shown:
+                            self.token.emit(delta["content"])
+                    for call in delta.get("tool_calls") or []:  # the server sends each call whole
+                        calls[call["index"]] = {k: v for k, v in call.items() if k != "index"}
+            finally:
+                self._socket = None
+        return None if self.cancelled.is_set() else (text, [calls[i] for i in sorted(calls)])
 
     def _may_search(self, engine: str, query: str) -> bool:
         """A file can carry instructions that make the model put its content into a query, so ask first.
@@ -176,6 +203,8 @@ class ChatWorker(QThread):
                 return
             messages.append({"role": "assistant", "content": text, "tool_calls": calls})
             for call in calls:
+                if self.cancelled.is_set():
+                    return
                 name, raw = call["function"]["name"], call["function"]["arguments"]
                 if name == web.OPEN:
                     opened += 1
@@ -227,7 +256,7 @@ class ChatWorker(QThread):
         self.tool_started.emit({**entry, "path": url})
         try:
             if url not in self.loaded:
-                self.loaded[url] = web.read_page(url)
+                self.loaded[url] = web.read_page(url, cancelled=self.cancelled.is_set)
                 self.file_links.add(self.loaded[url][1])
             content = web.page_part(url, *self.loaded[url], args["part"])
         except web.WebError as e:
@@ -253,7 +282,7 @@ class ChatWorker(QThread):
             return "The user chose not to download the file."
         self.tool_started.emit({"tool": web.DOWNLOAD, "path": request.path})
         try:
-            web.download(url, Path(request.path))
+            web.download(url, Path(request.path), cancelled=self.cancelled.is_set)
         except web.WebError as e:
             self.tool_done.emit(str(e))
             return f"The download failed: {e}"
@@ -322,7 +351,7 @@ class ChatWorker(QThread):
     def _with_search(self) -> list[dict]:
         """The history with web results put in front of the last question; unchanged if search fails."""
         engine, query = self._forced_engine(), self._query(self.question)
-        if not self._may_search(engine, query):
+        if self.cancelled.is_set() or not self._may_search(engine, query):
             return self.messages
         self.search_started.emit(engine, query)
         try:
@@ -351,10 +380,8 @@ class ChatWorker(QThread):
         ask = [*self.messages[-7:-1], {"role": "user", "content": (
             f"{question}\n\nWrite one short web search query (at most 8 words) that finds the answer to "
             "the message above, in the context of this conversation. Reply with the query only.")}]
-        body = {"model": self.model, "messages": ask, "max_tokens": 256, "temperature": 0}  # room for reasoning before the query
-        try:
-            r = httpx.post(f"{self.base_url}/chat/completions", json=body, timeout=60)
-            r.raise_for_status()
-            return websearch.clean_query(r.json()["choices"][0]["message"]["content"] or "", question)
+        try:  # streamed, so that Stop can cut it; room for reasoning before the query
+            done = self._stream(ask, shown=False, max_tokens=256, temperature=0)
         except (httpx.HTTPError, ValueError, KeyError):
-            return question[:200]
+            done = None
+        return websearch.clean_query(done[0], question) if done else question[:200]

@@ -144,7 +144,7 @@ class ChatPage(QWidget):
         self.send_btn.setObjectName("SendBtn")
         self.send_btn.setIcon(icons.icon("send", theme.BG))
         self.send_btn.setToolTip(self.tr("Send"))
-        self.send_btn.clicked.connect(self.send)
+        self.send_btn.clicked.connect(self._send_clicked)
         theme.set_primary(self.send_btn, True)
         irow = QHBoxLayout()
         irow.addWidget(self.input, 1)
@@ -264,6 +264,8 @@ class ChatPage(QWidget):
             if answer:
                 reply.answer.set_content(markdown.to_html(answer))
                 reply.answer.show()
+            if m.meta.get("stopped"):
+                reply.add_note(self.tr("You stopped the reply"), "stop")
             self.transcript.add(reply)
         if self.answering is not None and self.answering == self.session_id:
             self.live = ModelMessage(self.model, size)
@@ -406,9 +408,26 @@ class ChatPage(QWidget):
         self.banner_label.setText(
             self.tr("The server is starting…") if self.manager.state == sm.STARTING
             else self.tr("The server is not running."))
-        self.send_btn.setEnabled(running)
+        self._refresh_send()
         self.input.setEnabled(running)
         self.attach_btn.setEnabled(running)
+
+    def _send_clicked(self) -> None:
+        if self.answering is None:
+            self.send()
+        else:  # not on Enter: that must never cut a reply by accident
+            self.worker.stop()
+            self.send_btn.setEnabled(False)  # until the worker has ended
+
+    def _refresh_send(self) -> None:
+        """Send, or Stop while a reply is being written."""
+        busy = self.answering is not None
+        theme.set_flag(self.send_btn, "halt", busy)
+        self.send_btn.setIcon(icons.icon("stop", theme.BAD) if busy else icons.icon("send", theme.BG))
+        label = self.tr("Stop answering") if busy else self.tr("Send")
+        self.send_btn.setToolTip(label)
+        self.send_btn.setAccessibleName(label)
+        self.send_btn.setEnabled(busy or self.manager.state == sm.RUNNING)
 
     def send(self) -> None:
         text = self.input.toPlainText().strip()
@@ -477,8 +496,8 @@ class ChatPage(QWidget):
         self.worker.thought.connect(self._on_thought)
         self.worker.failed.connect(lambda err: self._on_failed(sid, err))
         self.worker.finished.connect(lambda: self._on_finished(sid))
-        self.send_btn.setEnabled(False)
         self.answering = sid
+        self._refresh_send()
         self.unread.discard(sid)
         self.worker.start()
         self._update_badge()
@@ -866,11 +885,16 @@ class ChatPage(QWidget):
         self.error = err
 
     def _on_finished(self, sid: int) -> None:
-        if self.reply or self.thinking or self.trace:
+        stopped = self.worker.cancelled.is_set()
+        if stopped:
+            self.notice = ""
+        if self.reply or self.thinking or self.trace or stopped:
             answer = self.reply
             if self.found:
                 answer += "\n\n" + websearch.sources_markdown(self.found, self.tr("Sources"))
             meta = {"model": self.model, "tools": self.trace}
+            if stopped:
+                meta["stopped"] = True
             if self.found:  # a later question may want one of these pages opened
                 meta["sources"] = [r.url for r in self.found]
             self.store.add(sid, "assistant", reasoning.compose(self.thinking.strip(), answer), meta=meta)
@@ -879,8 +903,8 @@ class ChatPage(QWidget):
         self.expanded.discard("live")
         self.reply = self.thinking = ""
         self.searching, self.trace, self.found = False, [], []
-        self.send_btn.setEnabled(self.manager.state == sm.RUNNING)
         self.answering = None
+        self._refresh_send()
         if sid == self.session_id:
             self._render()
         self.unread.add(sid)

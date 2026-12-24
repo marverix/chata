@@ -29,6 +29,7 @@ PATHS = {
     "plus": '<path d="M12 5v14M5 12h14"/>',
     "globe": '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.4 3.7 5.2 3.7 8.5s-1.2 6.1-3.7 8.5'
              'c-2.5-2.4-3.7-5.2-3.7-8.5S9.5 5.9 12 3.5Z"/>',
+    "stop": '<rect x="5" y="5" width="14" height="14" rx="2.5" fill="{color}"/>',
     "send": '<path d="M21 3 10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5 21 3Z"/>',
     "clip": '<path d="m20 11-8.3 8.3a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>',
     "close": '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
@@ -57,7 +58,7 @@ def pixmap(name: str, color: str, size: int, scale: float = 2.0) -> QPixmap:
     pm.setDevicePixelRatio(scale)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
-    _svg(PATHS[name], color).render(p, QRectF(0, 0, size, size))
+    _svg(PATHS[name].replace("{color}", color), color).render(p, QRectF(0, 0, size, size))  # filled shapes
     p.end()
     return pm
 

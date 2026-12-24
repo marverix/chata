@@ -18,6 +18,7 @@ HOVER = "#F1F0EA"
 OK = "#2E8B57"
 WARN = "#C77A12"
 BAD = "#C8412F"
+BAD_SOFT = "#F8E6E3"  # behind a red icon that interrupts something
 BUSY = "#2F6FD0"  # work in progress (an answer being written); amber already means "server starting"
 
 FONT_DIR = Path(__file__).resolve().parent.parent.parent / "assets" / "fonts"
@@ -112,6 +113,10 @@ QPushButton#NewChat {{ text-align: center; }}
 /* The bottom row of the chat: every control 46 px high in total (the border counts, so 42 + 2 * 2). */
 QPushButton[composer="true"], QPushButton#Chip[composer="true"], QPushButton#IconBtn[composer="true"],
 QPushButton#SendBtn {{ min-height: 42px; max-height: 42px; }}
+/* While a reply is written the send button stops it. */
+QPushButton#SendBtn[halt="true"] {{ background: {BAD_SOFT}; border-color: {BAD_SOFT}; }}
+QPushButton#SendBtn[halt="true"]:hover {{ border-color: {BAD}; }}
+QPushButton#SendBtn[halt="true"]:disabled {{ background: {LINE}; border-color: {LINE}; }}
 QPushButton#IconBtn[composer="true"] {{ min-width: 42px; max-width: 42px; }}
 QPushButton#IconBtn[on="true"] {{ border-color: {INK}; background: {HOVER}; }}
 #MenuTitle {{ color: {MUTED}; font-weight: 700; font-size: 13px; padding: 8px 14px 4px 14px; }}
