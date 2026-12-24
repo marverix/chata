@@ -625,7 +625,8 @@ class ChatPage(QWidget):
             self.attach_bar.clear_images()
 
     def _choose_files(self) -> None:
-        kinds = "*.txt *.md *.csv *.pdf *.docx"
+        kinds = ("*.txt *.md *.adoc *.tex *.rst *.csv *.tsv *.json *.xml *.yaml *.yml *.html *.log "
+                 "*.pdf *.rtf *.docx *.xlsx *.pptx *.odt *.ods *.odp")
         if self._images_supported():
             kinds += " " + " ".join(f"*{e}" for e in attachments.EXTENSIONS)
         filters = (self.tr("Documents and images (%1)") if self._images_supported()
@@ -664,7 +665,7 @@ class ChatPage(QWidget):
             case documents.TOO_BIG:
                 return self.tr("the file is too large.")
             case documents.NOT_TEXT:
-                return self.tr("only UTF-8 text, PDF and DOCX files can be read.")
+                return self.tr("only text, PDF, RTF, Office and OpenDocument files can be read.")
             case documents.ENCRYPTED:
                 return self.tr("the PDF is protected with a password.")
             case documents.NO_TEXT:

@@ -72,7 +72,8 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 | `chat/tools.py` | Permissions the user gives the model (web search engines for now), shown in the chat's tools menu |
 | `chat/websearch.py` | Chat web search: Wikipedia (no key) or LangSearch API; builds the prompt with results |
 | `chat/sessions.py` | SQLite chat sessions (messages keep the paths of their images) |
-| `chat/documents.py` | Attached text, PDF and DOCX files: extract the text, share the size budget, build the prompt (no Qt) |
+| `chat/formats.py` | The text inside a file: plain text, PDF, RTF, DOCX/XLSX/PPTX, ODT/ODS/ODP (no Qt) |
+| `chat/documents.py` | Attached files: share the size budget, build the prompt (no Qt) |
 | `chat/attachments.py` | Attached images: copy or reference, shrink and encode for the model, thumbnails (Pillow, no Qt) |
 | `ui/server_manager.py` | GUI side of the server: `QProcess`, health polling, state signals |
 | `ui/language.py` | Discover and install Qt translators |
@@ -197,6 +198,9 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 
 ## Files in the chat
 
+- The format comes from the extension, else from the content (`formats._kind`). Non-UTF-8
+  text is decoded with `charset-normalizer`, limited to `_LEGACY`: with its full list, ISO-8859-2 Polish came out
+  wrong. French in cp1252 is still sometimes read as cp1250.
 - The text is extracted when the file is attached (`documents.read`) and stored in the user message's
   `meta["files"]`; `documents.prompt` puts it in front of the question on **every** later request, unlike pictures.
 - `documents.MAX_CHARS` (per message) keeps the prefill bearable; several messages with files still add up.

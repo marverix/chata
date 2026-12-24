@@ -23,7 +23,16 @@ Thinking models write their reasoning first. It is collapsed under **Thinking**;
 
 Attach a document with the paperclip next to the message box, or drop it there. Every model can read them.
 
-- Text files (UTF-8 or UTF-16: TXT, Markdown, CSV, source code...), PDF and DOCX, up to four per message.
+- Up to four per message:
+  - text of any kind: TXT, Markdown, AsciiDoc, LaTeX, CSV, JSON, HTML, source code...
+  - PDF and RTF
+  - Word, Excel and PowerPoint: DOCX, XLSX, PPTX
+  - OpenDocument: ODT, ODS, ODP
+- The old binary formats (DOC, XLS, PPT) are not supported; save them in a newer one.
+- Spreadsheets give the values as last saved, not the formulas.
+- The format is
+  recognised from the content when the name does not tell. Text that is not UTF-8 or UTF-16 (older Windows
+  files) has its encoding guessed, which can get a few accented letters wrong.
 - Only the text is read. Scanned PDFs have none, password-protected ones cannot be opened.
 - A message takes about 40,000 characters of files (roughly 10,000 tokens). Longer ones are cut, and the chat
   says that only the beginning was sent.

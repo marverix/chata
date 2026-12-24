@@ -1,5 +1,7 @@
+import datetime
 import zipfile
 
+import openpyxl
 import pytest
 
 from chata.chat import documents
@@ -55,6 +57,104 @@ def test_utf16_text_file(tmp_path):
     assert documents.read(path).text == "zażółć"
 
 
+@pytest.mark.parametrize("encoding", ["cp1250", "iso8859-2"])
+def test_old_polish_encodings(tmp_path, encoding):
+    text = "Zażółć gęślą jaźń. Śniło mi się, że płynę łódką przez źródło."
+    (tmp_path / "old.txt").write_bytes(text.encode(encoding))
+    assert documents.read(tmp_path / "old.txt").text == text
+
+
+def make_odt(path, body: str):
+    office, text, table = (f"urn:oasis:names:tc:opendocument:xmlns:{n}:1.0" for n in ("office", "text", "table"))
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("mimetype", "application/vnd.oasis.opendocument.text")
+        z.writestr("content.xml", f'<office:document-content xmlns:office="{office}" xmlns:text="{text}" '
+                   f'xmlns:table="{table}"><office:body><office:text>{body}</office:text></office:body>'
+                   '</office:document-content>')
+
+
+def test_odt(tmp_path):
+    cell = lambda value: f"<table:table-cell><text:p>{value}</text:p></table:table-cell>"
+    make_odt(tmp_path / "a.odt",
+             "<text:tracked-changes><text:p>deleted</text:p></text:tracked-changes>"
+             '<text:h>Offer</text:h><text:p>two<text:s text:c="2"/>spaces <text:span>and a span</text:span>'
+             "<office:annotation><text:p>comment</text:p></office:annotation>, end</text:p>"
+             f"<table:table><table:table-row>{cell('item')}{cell('price')}</table:table-row></table:table>")
+    assert documents.read(tmp_path / "a.odt").text == "Offer\ntwo  spaces and a span, end\nitem | price"
+
+
+def make_xlsx(path):
+    book = openpyxl.Workbook()
+    book.active.title = "Costs"
+    book.active.append(["item", None, "price"])
+    book.active.append(["flour", None, 4.5])
+    book.active.append([datetime.date(2026, 3, 14)])
+    book.create_sheet("Empty")
+    book.save(path)
+
+
+def test_xlsx(tmp_path):
+    make_xlsx(tmp_path / "a.xlsx")
+    assert documents.read(tmp_path / "a.xlsx").text == (
+        "## Costs\nitem |  | price\nflour |  | 4.5\n2026-03-14\n## Empty")
+
+
+def test_ods_with_repeated_cells(tmp_path):
+    empty = '<table:table-cell table:number-columns-repeated="16384"/>'
+    make_odt(tmp_path / "a.ods",
+             '<table:table table:name="Costs"><table:table-row><table:table-cell><text:p>flour</text:p>'
+             f'</table:table-cell>{empty}</table:table-row>'
+             f'<table:table-row table:number-rows-repeated="1048576">{empty}</table:table-row></table:table>')
+    assert documents.read(tmp_path / "a.ods").text == "## Costs\nflour"
+
+
+def test_odp(tmp_path):
+    draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"
+    make_odt(tmp_path / "a.odp", f'<draw:page xmlns:draw="{draw}" draw:name="Intro"><draw:frame><draw:text-box>'
+             "<text:p>Hello</text:p></draw:text-box></draw:frame></draw:page>")
+    assert documents.read(tmp_path / "a.odp").text == "## Intro\nHello"
+
+
+def test_pptx_slides_in_shown_order(tmp_path):
+    a = "http://schemas.openxmlformats.org/drawingml/2006/main"
+    p = "http://schemas.openxmlformats.org/presentationml/2006/main"
+    r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    with zipfile.ZipFile(tmp_path / "a.pptx", "w") as z:
+        z.writestr("ppt/presentation.xml", f'<p:presentation xmlns:p="{p}" xmlns:r="{r}"><p:sldIdLst>'
+                   '<p:sldId id="256" r:id="b"/><p:sldId id="257" r:id="a"/></p:sldIdLst></p:presentation>')
+        z.writestr("ppt/_rels/presentation.xml.rels", '<Relationships><Relationship Id="a" Target="slides/slide1.xml"/>'
+                   '<Relationship Id="b" Target="/ppt/slides/slide2.xml"/></Relationships>')
+        for number, text in ((1, "second"), (2, "first")):
+            z.writestr(f"ppt/slides/slide{number}.xml",
+                       f'<p:sld xmlns:p="{p}" xmlns:a="{a}"><a:p><a:r><a:t>{text}</a:t></a:r></a:p></p:sld>')
+    assert documents.read(tmp_path / "a.pptx").text == "## 1\nfirst\n## 2\nsecond"
+
+
+def test_rtf(tmp_path):
+    (tmp_path / "a.rtf").write_bytes(rb"{\rtf1\ansi\ansicpg1250 {\b Za\'bf\'f3\'b3\'e6}\par g\u281?\u347?l\par}")
+    assert documents.read(tmp_path / "a.rtf").text == "Zażółć\ngęśl"
+
+
+@pytest.mark.parametrize("name", ["a.md", "a.adoc", "a.tex", "a.rst"])
+def test_markup_is_plain_text(tmp_path, name):
+    (tmp_path / name).write_text("= Title")
+    assert documents.read(tmp_path / name).text == "= Title"
+
+
+def test_format_is_recognised_without_the_extension(tmp_path):
+    make_docx(tmp_path / "document", paragraph("from docx"))
+    make_odt(tmp_path / "writer", "<text:p>from odt</text:p>")
+    make_pdf(tmp_path / "scanned", "from pdf")
+    make_xlsx(tmp_path / "sheet")
+    assert "flour" in documents.read(tmp_path / "sheet").text
+    with zipfile.ZipFile(tmp_path / "archive.zip", "w") as z:
+        z.writestr("a.txt", "x")
+    assert documents.read(tmp_path / "document").text == "from docx"
+    assert documents.read(tmp_path / "writer").text == "from odt"
+    assert documents.read(tmp_path / "scanned").text == "from pdf"
+    assert reason(tmp_path / "archive.zip") == documents.NOT_TEXT
+
+
 def test_long_file_is_cut(tmp_path):
     path = tmp_path / "long.txt"
     path.write_text("a" * (documents.MAX_CHARS + 5))
@@ -76,13 +176,11 @@ def test_pdf(tmp_path):
 
 def test_files_that_cannot_be_read(tmp_path):
     (tmp_path / "bin.dat").write_bytes(b"\x00\x01\x02")
-    (tmp_path / "latin.txt").write_bytes("zażółć".encode("cp1250"))
     (tmp_path / "empty.txt").write_text("  \n")
     (tmp_path / "bad.pdf").write_text("not a pdf")
     (tmp_path / "bad.docx").write_text("not a zip")
     make_pdf(tmp_path / "scan.pdf", None)
     assert reason(tmp_path / "bin.dat") == documents.NOT_TEXT
-    assert reason(tmp_path / "latin.txt") == documents.NOT_TEXT
     assert reason(tmp_path / "empty.txt") == documents.NO_TEXT
     assert reason(tmp_path / "bad.pdf") == documents.BROKEN
     assert reason(tmp_path / "bad.docx") == documents.BROKEN
