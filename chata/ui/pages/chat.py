@@ -2,6 +2,7 @@ import html
 import uuid
 from dataclasses import asdict
 from pathlib import Path
+from urllib.parse import unquote
 
 from PySide6.QtCore import QLocale, QPoint, QStandardPaths, QTimer, Qt, Signal
 from PySide6.QtGui import QActionGroup, QImage
@@ -12,12 +13,12 @@ from PySide6.QtWidgets import (
 
 from chata.ui import server_manager as sm
 from chata.llm import reasoning
-from chata.chat import attachments, documents, export, folder, tools, websearch
+from chata.chat import attachments, documents, export, folder, tools, web, websearch
 from chata.chat.sessions import SessionStore
 from chata.core.settings import Settings
 from chata.models import downloader, layout
 from chata.ui import markdown
-from chata.ui.chat_worker import Approval, ChatWorker, SaveRequest
+from chata.ui.chat_worker import Approval, ChatWorker, DownloadRequest, SaveRequest
 from chata.ui.kit import icons, theme
 from chata.ui.kit.attachment_bar import AttachmentBar
 from chata.ui.kit.removable_list import RemovableList
@@ -313,7 +314,7 @@ class ChatPage(QWidget):
 
     @staticmethod
     def _tool_icon(used: dict) -> str:
-        return "file" if "tool" in used else "globe"
+        return "file" if "tool" in used and used["tool"] not in (web.OPEN, web.DOWNLOAD) else "globe"
 
     def _folder_text(self, used: dict, running: bool) -> str:
         match used["tool"]:
@@ -323,6 +324,19 @@ class ChatPage(QWidget):
             case folder.SEARCH:
                 text = self.tr("Searching files for \"%1\"") if running else self.tr("Searched files for \"%1\"")
                 what = used["query"]
+            case web.OPEN:
+                text = self.tr("Opening %1") if running else self.tr("Opened %1")
+                what = self._short(used["path"])
+                if used.get("part", 1) > 1:
+                    what = self.tr("%1, part %2").replace("%1", what).replace("%2", str(used["part"]))
+            case web.DOWNLOAD:
+                if used.get("declined"):
+                    return self.tr("You did not download %1").replace("%1", used["path"])
+                if used.get("error"):
+                    text = self.tr("Not downloaded: %1")
+                else:
+                    text = self.tr("Downloading %1") if running else self.tr("Downloaded %1")
+                what = self._short(used["path"])
             case export.SAVE:
                 if used.get("declined"):
                     return self.tr("You did not save %1").replace("%1", used["path"])
@@ -337,6 +351,12 @@ class ChatPage(QWidget):
         if used.get("error"):
             return text + " · " + self.tr("failed: %1").replace("%1", used["error"])
         return text
+
+    @staticmethod
+    def _short(address: str) -> str:
+        """An address or path that would not wrap in the bubble: readable, and cut in the middle."""
+        address = unquote(address) if address.startswith("http") else address
+        return address if len(address) <= 70 else f"{address[:45]}…{address[-22:]}"
 
     def _tool_text(self, used: dict, running: bool = False) -> str:
         if "tool" in used:
@@ -428,6 +448,8 @@ class ChatPage(QWidget):
         guarded = any(m.meta.get("files") or any(t.get("tool") in folder.NAMES for t in m.meta.get("tools", []))
                       for m in messages)
         attached = [f for m in messages for f in m.meta.get("files", [])]
+        urls = [url for m in messages for url in (web.urls_in(m.content) if m.role == "user"
+                                                  else m.meta.get("sources", []))]
         history = [m for m in history if m["content"]]  # a failed reply keeps only the trace of its tools
         if image_parts:  # only the message being answered carries its pictures
             history[-1]["content"] = [{"type": "text", "text": history[-1]["content"]}, *image_parts]
@@ -437,11 +459,13 @@ class ChatPage(QWidget):
                    "lang": (self.settings.language or QLocale().name())[:2].lower() or "en"}
                   if engines else None)
         self.worker = ChatWorker(self.manager.base_url, self.manager.model_id, history, text, search, guarded,
-                                 self.settings.tool_folder, self.settings.tool_save, attached, self)
+                                 self.settings.tool_folder, self.settings.tool_save, attached,
+                                 self.settings.tool_pages, self.settings.tool_download, urls, self)
         self.worker.save_needed.connect(self._ask_save)
-        self.worker.saved.connect(self._on_saved)
-        self.worker.folder_started.connect(self._on_folder_started)
-        self.worker.folder_done.connect(self._on_folder_done)
+        self.worker.noted.connect(self._on_noted)
+        self.worker.download_needed.connect(self._ask_download)
+        self.worker.tool_started.connect(self._on_tool_started)
+        self.worker.tool_done.connect(self._on_tool_done)
         self.worker.tools_unusable.connect(self._on_tools_unusable)
         self.worker.approval_needed.connect(self._ask_approval)
         self.worker.search_declined.connect(self._on_search_declined)
@@ -566,6 +590,10 @@ class ChatPage(QWidget):
             shown.append(self.tr("reading %1").replace("%1", st.tool_folder))
         if st.tool_save:
             shown.append(self.tr("creating documents"))
+        if st.tool_pages:
+            shown.append(self.tr("opening web pages"))
+        if st.tool_download:
+            shown.append(self.tr("downloading files"))
         theme.set_flag(self.tools_btn, "on", bool(shown))
         self.tools_btn.setToolTip(
             self.tr("Tools: allowed for the model: %1").replace("%1", ", ".join(shown))
@@ -585,7 +613,7 @@ class ChatPage(QWidget):
             action.setDefaultWidget(widget)
             menu.addAction(action)
 
-        title = QLabel(self.tr("Web search"))
+        title = QLabel(self.tr("Internet"))
         title.setObjectName("MenuTitle")
         row(title)
         none = QCheckBox(self.tr("Don't allow"))
@@ -599,6 +627,11 @@ class ChatPage(QWidget):
             boxes[perm.id] = QCheckBox(label)
             boxes[perm.id].setEnabled(usable)
             row(boxes[perm.id])
+        pages = QCheckBox(self.tr("Allow opening web pages"))
+        row(pages)
+        downloading = QCheckBox(self.tr("Allow downloading files (asks every time)"))
+        row(downloading)
+
         title = QLabel(self.tr("Files on this computer"))
         title.setObjectName("MenuTitle")
         row(title)
@@ -614,7 +647,7 @@ class ChatPage(QWidget):
             another.clicked.connect(lambda: (menu.close(), self._choose_folder()))
         saving = QCheckBox(self.tr("Allow creating documents (asks every time)"))
         row(saving)
-        for box in (none, *boxes.values(), no_folder, reading, saving):
+        for box in (none, *boxes.values(), pages, downloading, no_folder, reading, saving):
             box.setObjectName("MenuCheck")
 
         def sync() -> None:
@@ -624,13 +657,15 @@ class ChatPage(QWidget):
             name = Path(st.tool_folder).name or st.tool_folder
             reading.setText(self.tr("Allow reading \"%1\"").replace("%1", name) if st.tool_folder
                             else self.tr("Allow reading a folder…"))
-            none.setChecked(not st.enabled_tools)
+            none.setChecked(not (st.enabled_tools or st.tool_pages or st.tool_download))
+            pages.setChecked(st.tool_pages)
+            downloading.setChecked(st.tool_download)
             for tool_id, box in boxes.items():
                 box.setChecked(tool_id in st.enabled_tools)
 
         def changed(tool_id: str | None, on: bool) -> None:
             if tool_id is None:  # "Don't allow" clears the rest
-                st.enabled_tools = []
+                st.enabled_tools, st.tool_pages, st.tool_download = [], False, False
             elif on:
                 st.enabled_tools = [*st.enabled_tools, tool_id]
             else:
@@ -661,6 +696,14 @@ class ChatPage(QWidget):
             self._refresh_tools()
             sync()
 
+        def internet_clicked(name: str, on: bool) -> None:
+            setattr(st, name, on)
+            st.save()
+            self._refresh_tools()
+            sync()
+
+        pages.clicked.connect(lambda on: internet_clicked("tool_pages", on))
+        downloading.clicked.connect(lambda on: internet_clicked("tool_download", on))
         saving.clicked.connect(saving_clicked)
         no_folder.clicked.connect(forbid_files)
         reading.clicked.connect(reading_clicked)
@@ -698,27 +741,51 @@ class ChatPage(QWidget):
         self._update_tools()
         self._update_live()
 
-    def _on_folder_started(self, used: dict) -> None:
+    def _on_tool_started(self, used: dict) -> None:
         self.searching = True
         self.trace.append(used)
         self._update_tools()
         self._update_live()
 
-    def _on_folder_done(self, error: str) -> None:
+    def _on_tool_done(self, error: str) -> None:
         self.searching = False
         self.trace[-1]["error"] = error
         self._update_tools()
         self._update_live()
 
     def _on_tools_unusable(self) -> None:
-        self.notice = self.tr("This model cannot use tools, so it cannot open the folder or save documents. "
+        self.notice = self.tr("This model cannot use tools, so it cannot open pages or folders, or save files. "
                               "Attach files to the message instead.")
         self._render()
 
-    def _on_saved(self, used: dict) -> None:
+    def _on_noted(self, used: dict) -> None:
         self.trace.append(used)
         self._update_tools()
         self._update_live()
+
+    def _ask_download(self, request: DownloadRequest) -> None:
+        try:
+            title = next((s.title for s in self.store.sessions() if s.id == self.answering), "")
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Question)
+            box.setWindowTitle(self.tr("Chata"))
+            box.setTextFormat(Qt.TextFormat.PlainText)
+            box.setText(self.tr("In the chat \"%1\" the model wants to download this file:").replace("%1", title)
+                        + f"\n\n{request.url}")
+            box.setInformativeText(self.tr(
+                "Files from the internet can be harmful. Chata only saves it, it never opens or runs it."))
+            accept = box.addButton(self.tr("Download…"), QMessageBox.ButtonRole.AcceptRole)
+            box.setDefaultButton(box.addButton(self.tr("Don't download"), QMessageBox.ButtonRole.RejectRole))
+            QApplication.alert(self.window())
+            box.exec()
+            if box.clickedButton() is not accept:
+                return
+            start = self.settings.tool_folder or QStandardPaths.writableLocation(
+                QStandardPaths.StandardLocation.DownloadLocation)
+            suggested = export.unused(Path(start) / web.file_name(request.url))  # never overwrites unasked
+            request.path, _ = QFileDialog.getSaveFileName(self, self.tr("Save the file"), str(suggested))
+        finally:
+            request.answered.set()  # the worker waits for this, whatever happened here
 
     def _ask_save(self, request: SaveRequest) -> None:
         try:
@@ -804,6 +871,8 @@ class ChatPage(QWidget):
             if self.found:
                 answer += "\n\n" + websearch.sources_markdown(self.found, self.tr("Sources"))
             meta = {"model": self.model, "tools": self.trace}
+            if self.found:  # a later question may want one of these pages opened
+                meta["sources"] = [r.url for r in self.found]
             self.store.add(sid, "assistant", reasoning.compose(self.thinking.strip(), answer), meta=meta)
             if "live" in self.expanded:  # keep the block open under its new, stored key
                 self.expanded.add(f"{sid}:{len(self.store.messages(sid)) - 1}")

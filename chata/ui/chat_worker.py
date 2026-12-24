@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx
 from PySide6.QtCore import QThread, Signal
 
-from chata.chat import export, folder, websearch
+from chata.chat import export, folder, web, websearch
 
 
 MAX_SEARCHES = 3  # per answer, when the model calls the search tool itself
@@ -44,6 +44,15 @@ class SaveRequest:
         self.answered = threading.Event()
 
 
+class DownloadRequest:
+    """A file the model wants to download; the worker waits for the user to say where, or no."""
+
+    def __init__(self, url: str):
+        self.url = url
+        self.path = ""  # chosen by the user; empty: they do not want it
+        self.answered = threading.Event()
+
+
 class ChatWorker(QThread):
     token = Signal(str)
     thought = Signal(str)  # a piece of the model's reasoning
@@ -54,31 +63,38 @@ class ChatWorker(QThread):
     sources = Signal(object)  # list[websearch.Result] actually given to the model
     approval_needed = Signal(str, str, object)  # engine, query, Approval
     search_declined = Signal(str, str)  # engine, query
-    folder_started = Signal(object)  # the trace entry: {"tool", "path", "query", "part"}
-    folder_done = Signal(str)  # why it failed, or ""
+    tool_started = Signal(object)  # the trace entry: {"tool", "path", and for some "query" or "part"}
+    tool_done = Signal(str)  # why it failed, or ""
+    download_needed = Signal(object)  # DownloadRequest
+    noted = Signal(object)  # a finished trace entry: something that was not done, or a saved document
     tools_unusable = Signal()  # file tools are allowed but the model cannot call tools
     save_needed = Signal(object)  # SaveRequest
-    saved = Signal(object)  # the trace entry of a proposed document
 
     def __init__(self, base_url: str, model: str, messages: list[dict], question: str,
                  search: dict | None = None, guarded: bool = False, root: str = "", can_save: bool = False,
-                 attached: list[dict] | None = None, parent=None):
+                 attached: list[dict] | None = None, pages: bool = False, downloads: bool = False,
+                 urls: list[str] | None = None, parent=None):
         """`question` is what the user typed, without attached files. `guarded`: the chat holds files, so
         nothing goes to a search engine before the user has seen it and agreed. `root`: the folder the model
-        may read. `can_save`: it may propose documents, also as copies of the `attached` files."""
+        may read. `can_save`: it may propose documents, also as copies of the `attached` files. `pages` and `downloads`: it may use
+        the web addresses in `urls` (earlier search results and the user's links) and those it finds now."""
         super().__init__(parent)
         self.base_url, self.model, self.messages, self.search = base_url, model, messages, search
         self.question, self.guarded, self.root = question, guarded, root
         self.can_save, self.attached = can_save, {f["name"]: f for f in attached or []}
         self.saves = 0
+        self.pages, self.downloads, self.allowed = pages, downloads, web.Allowed(urls or [])
+        self.file_links = web.Allowed()  # found on opened pages: may be downloaded, not opened
+        self.loaded: dict[str, tuple[str, list[str]]] = {}  # url: (text, links) of opened pages
         self.declined = False
 
     def run(self) -> None:
         try:
-            if (self.search or self.root or self.can_save) and self._model_calls_tools():
+            local = self.root or self.can_save or self.pages or self.downloads
+            if (self.search or local) and self._model_calls_tools():
                 self._run_with_tool()
                 return
-            if self.root or self.can_save:
+            if local:
                 self.tools_unusable.emit()
             self._stream(self._with_search() if self.search else self.messages)
         except (httpx.HTTPError, ValueError) as e:
@@ -139,7 +155,7 @@ class ChatWorker(QThread):
         back."""
         messages = list(self.messages)
         found: list[websearch.Result] = []  # every result so far; the [n] numbers refer to this list
-        searches = steps = read = 0
+        searches = steps = read = opened = downloaded = 0
         engines = self.search["engines"] if self.search else []
         while True:
             offered = [websearch.tool(e) for e in engines] if searches < MAX_SEARCHES else []
@@ -147,6 +163,9 @@ class ChatWorker(QThread):
                 offered += folder.definitions()
             if self.can_save and self.saves < export.MAX_SAVES:
                 offered.append(export.definition())
+            offered += web.definitions(
+                self.pages and opened < web.MAX_PAGES and read < folder.MAX_ANSWER_CHARS,
+                self.downloads and downloaded < web.MAX_DOWNLOADS)
             done = self._stream(messages, offered or None)  # without tools it has to answer
             if done is None:
                 return
@@ -158,7 +177,22 @@ class ChatWorker(QThread):
             messages.append({"role": "assistant", "content": text, "tool_calls": calls})
             for call in calls:
                 name, raw = call["function"]["name"], call["function"]["arguments"]
-                if name == export.SAVE:
+                if name == web.OPEN:
+                    opened += 1
+                    if opened > web.MAX_PAGES or read >= folder.MAX_ANSWER_CHARS:
+                        content = "No more pages can be opened for this answer. Answer with what you have."
+                    else:
+                        content = self._open_page(web.arguments(raw))
+                        read += len(content)
+                elif name == web.DOWNLOAD:
+                    downloaded += 1
+                    if downloaded > web.MAX_DOWNLOADS:
+                        content = "No more files can be downloaded for this answer."
+                    else:
+                        content = self._download(web.arguments(raw)["url"])
+                        if content.startswith("The user chose not"):
+                            downloaded = web.MAX_DOWNLOADS  # no more offers
+                elif name == export.SAVE:
                     content = self._save(export.arguments(raw))
                 elif name in folder.NAMES:
                     steps += 1
@@ -175,13 +209,56 @@ class ChatWorker(QThread):
                 messages.append({"role": "tool", "tool_call_id": call.get("id", ""), "content": content})
 
     def _use_folder(self, name: str, args: dict) -> str:
-        self.folder_started.emit({"tool": name, **args})
+        self.tool_started.emit({"tool": name, **args})
         content, error = folder.run(self.root, name, args)
         if self.can_save and name == folder.READ and not error:
             content += export.copy_hint(args["path"])
         self.guarded = True  # from here on the model knows what is in the folder
-        self.folder_done.emit(error)
+        self.tool_done.emit(error)
         return content
+
+    def _open_page(self, args: dict) -> str:
+        entry = {"tool": web.OPEN, "path": args["url"], "part": args["part"]}
+        try:
+            url = self.allowed.get(args["url"])
+        except web.WebError as e:
+            self.noted.emit({**entry, "error": str(e)})
+            return str(e)
+        self.tool_started.emit({**entry, "path": url})
+        try:
+            if url not in self.loaded:
+                self.loaded[url] = web.read_page(url)
+                self.file_links.add(self.loaded[url][1])
+            content = web.page_part(url, *self.loaded[url], args["part"])
+        except web.WebError as e:
+            self.tool_done.emit(str(e))
+            return f"The page could not be read: {e}"
+        self.tool_done.emit("")
+        return content
+
+    def _download(self, asked: str) -> str:
+        try:
+            try:
+                url = self.allowed.get(asked)
+            except web.WebError:
+                url = self.file_links.get(asked)
+        except web.WebError as e:
+            self.noted.emit({"tool": web.DOWNLOAD, "path": asked, "error": str(e)})
+            return str(e)
+        request = DownloadRequest(url)
+        self.download_needed.emit(request)
+        request.answered.wait()
+        if not request.path:
+            self.noted.emit({"tool": web.DOWNLOAD, "path": web.file_name(url), "declined": True})
+            return "The user chose not to download the file."
+        self.tool_started.emit({"tool": web.DOWNLOAD, "path": request.path})
+        try:
+            web.download(url, Path(request.path))
+        except web.WebError as e:
+            self.tool_done.emit(str(e))
+            return f"The download failed: {e}"
+        self.tool_done.emit("")
+        return f"The file was saved as {Path(request.path).name}."
 
     def _save(self, args: dict) -> str:
         """Have the user look at the proposed document; returns what the model is told."""
@@ -189,14 +266,14 @@ class ChatWorker(QThread):
         try:
             proposal = self._proposal(args)
         except folder.FolderError as e:
-            self.saved.emit({"tool": export.SAVE, "path": export.safe_name(args["filename"]), "error": str(e)})
+            self.noted.emit({"tool": export.SAVE, "path": export.safe_name(args["filename"]), "error": str(e)})
             return f"Nothing was saved: {e}"
         request = SaveRequest(proposal)
         self.save_needed.emit(request)
         request.answered.wait()
         entry = {"tool": export.SAVE, "path": request.path or proposal.name, "error": request.error,
                  "declined": not request.path and not request.error}
-        self.saved.emit(entry)
+        self.noted.emit(entry)
         if request.path:
             return f"The user saved the document as {Path(request.path).name}. Do not repeat its content."
         self.saves = export.MAX_SAVES  # no more offers
@@ -232,6 +309,7 @@ class ChatWorker(QThread):
         except websearch.SearchError as e:
             self.search_done.emit(0, str(e))
             return f"The web search failed: {e}"
+        self.allowed.add(r.url for r in results)
         numbered = []
         for r in results:
             if r not in found:

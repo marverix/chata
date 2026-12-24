@@ -39,6 +39,7 @@
 | **Documents** | The model can prepare a Word, OpenDocument, Markdown or text file; you preview it and choose where to save it. |
 | **Images** | Attach, paste or drop pictures when the model can see (vision-language models). |
 | **Web search, on your terms** | Allow Wikipedia and/or LangSearch; the model decides when to search and cites its sources. |
+| **Pages and downloads** | The model can read pages it found, and fetch a file after you confirm it. |
 | **Stays out of the way** | Lives in the tray, shows when an answer is being written, and notifies you when it is ready. |
 | **Local API** | `http://127.0.0.1:<port>/v1` (random port, or a fixed one you choose), compatible with the OpenAI chat completions format, with streaming and tool calls. |
 | **Two languages** | English and Polish. |

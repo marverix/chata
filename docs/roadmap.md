@@ -49,8 +49,8 @@ Putting a whole folder into the context is not planned. Local hardware processes
 
 ## 3. Internet
 
-- Open a page from the search results (Wikipedia search currently returns article introductions only).
-- Download a file into a chosen folder, after confirmation.
+- Open a page from the search results (Wikipedia search itself returns article introductions only). **Done**.
+- Download a file into a chosen folder, after confirmation. **Done**, see [Web search and pages](web-search.md).
 
 ## 4. Extensions
 

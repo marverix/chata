@@ -8,7 +8,7 @@
 | [Getting started](getting-started.md) | From first start to the first answer |
 | [Models](models.md) | Searching, choosing, downloading, repairing |
 | [Chat](chat.md) | Conversations, images, reasoning, notifications |
-| [Web search](web-search.md) | Permissions, Wikipedia and LangSearch |
+| [Web search and pages](web-search.md) | Permissions, Wikipedia and LangSearch, opening pages, downloads |
 | [API](api.md) | Using the local server from your own programs |
 | [Configuration and data](configuration.md) | Settings, files, privacy |
 | [Troubleshooting](troubleshooting.md) | Common problems and their fixes |

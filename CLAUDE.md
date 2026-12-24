@@ -71,6 +71,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 | `server/api.py` | FastAPI + OpenVINO GenAI server; `python -m chata.server` runs it (`server/__main__.py`) |
 | `chat/tools.py` | Permissions the user gives the model (web search engines for now), shown in the chat's tools menu |
 | `chat/websearch.py` | Chat web search: Wikipedia (no key) or LangSearch API; builds the prompt with results |
+| `chat/web.py` | `open_page` and `download_file`: which addresses are allowed, fetching, HTML to text (no Qt) |
 | `chat/sessions.py` | SQLite chat sessions (messages keep the paths of their images) |
 | `chat/folder.py` | The model's read-only folder tools (`list_files`, `search_files`, `read_file`) and their limits (no Qt) |
 | `chat/export.py` | The `save_document` tool: names, Markdown to DOCX and ODT (no Qt) |
@@ -78,6 +79,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 | `chat/documents.py` | Attached files: share the size budget, build the prompt (no Qt) |
 | `chat/attachments.py` | Attached images: copy or reference, shrink and encode for the model, thumbnails (Pillow, no Qt) |
 | `ui/server_manager.py` | GUI side of the server: `QProcess`, health polling, state signals |
+| `ui/chat_worker.py` | The thread for one answer: streaming, running the model's tools, asking the page for approval |
 | `ui/language.py` | Discover and install Qt translators |
 | `ui/main_window.py`, `ui/markdown.py`, `ui/workers.py` | Main window, Markdown rendering of the transcript, `Worker` thread |
 | `ui/pages/` | One module per tab: `dashboard`, `models`, `chat`, `settings` |
@@ -230,6 +232,16 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 - `copy_of` takes the file's own text. LFM3 retyped a file instead and lost a Polish letter, hence the hint appended
   to `read_file` results (`export.copy_hint`) and the line in the preview saying where the text came from.
 - Model-written text is Markdown with line breaks kept; copied text is kept line by line unless it is `.md`.
+
+## Web pages and downloads
+
+- **The model never picks an address freely** (`web.Allowed`): search results (kept in a reply's `meta["sources"]`)
+  and URLs typed by the user. What gets requested is the stored URL, not the model's spelling. Links found on an
+  opened page may be downloaded (confirmed every time) but not opened: otherwise a page could steer what is sent.
+- `web.check_url` blocks non-public addresses, on every redirect too. It resolves the name and httpx resolves it
+  again, so DNS rebinding is not covered.
+- Both are off by default. A download goes to the path the user picks and is never opened.
+- Checked end to end on LFM3-1.7B (CPU) with Wikipedia, GitHub and example.com.
 
 ## Images in the chat
 

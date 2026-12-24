@@ -20,6 +20,8 @@ class Settings:
     langsearch_api_key: str = ""
     tool_folder: str = ""  # the folder the model may read with its tools; empty = none
     tool_save: bool = False  # the model may propose documents; the user confirms every save
+    tool_pages: bool = False  # the model may read web pages from search results or the user's own links
+    tool_download: bool = False  # the model may offer downloads; the user confirms every one
     image_copy: bool = True  # keep our own copy of attached images (else only the path to the original)
     image_downscale: bool = True  # shrink big images before the model gets them: faster, fewer tokens
 

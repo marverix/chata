@@ -102,397 +102,474 @@
 <context>
     <name>ChatPage</name>
     <message>
-        <location filename="../ui/pages/chat.py" line="366"/>
-        <location filename="../ui/pages/chat.py" line="661"/>
+        <location filename="../ui/pages/chat.py" line="94"/>
+        <location filename="../ui/pages/chat.py" line="408"/>
         <source>The server is not running.</source>
         <translation>Serwer nie działa.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="367"/>
+        <location filename="../ui/pages/chat.py" line="95"/>
         <source>Start server</source>
         <translation>Uruchom serwer</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="378"/>
-        <location filename="../ui/pages/chat.py" line="457"/>
+        <location filename="../ui/pages/chat.py" line="106"/>
+        <location filename="../ui/pages/chat.py" line="185"/>
         <source>New chat</source>
         <translation>Nowy czat</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="392"/>
-        <location filename="../ui/pages/chat.py" line="393"/>
+        <location filename="../ui/pages/chat.py" line="120"/>
+        <location filename="../ui/pages/chat.py" line="121"/>
         <source>Text size</source>
         <translation>Rozmiar tekstu</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="402"/>
+        <location filename="../ui/pages/chat.py" line="130"/>
         <source>Message (Enter sends, Shift+Enter adds a line)</source>
         <translation>Wiadomość (Enter wysyła, Shift+Enter dodaje linię)</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="410"/>
-        <location filename="../ui/pages/chat.py" line="758"/>
+        <location filename="../ui/pages/chat.py" line="138"/>
+        <location filename="../ui/pages/chat.py" line="509"/>
         <source>Attach a file</source>
         <translation>Dołącz plik</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="418"/>
-        <location filename="../ui/pages/chat.py" line="812"/>
+        <location filename="../ui/pages/chat.py" line="146"/>
+        <location filename="../ui/pages/chat.py" line="563"/>
         <source>Send</source>
         <translation>Wyślij</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="475"/>
-        <location filename="../ui/pages/chat.py" line="782"/>
-        <location filename="../ui/pages/chat.py" line="805"/>
-        <location filename="../ui/pages/chat.py" line="1006"/>
+        <location filename="../ui/pages/chat.py" line="203"/>
+        <location filename="../ui/pages/chat.py" line="533"/>
+        <location filename="../ui/pages/chat.py" line="556"/>
+        <location filename="../ui/pages/chat.py" line="771"/>
+        <location filename="../ui/pages/chat.py" line="800"/>
         <source>Chata</source>
         <translation>Chata</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="476"/>
+        <location filename="../ui/pages/chat.py" line="204"/>
         <source>Delete the chat &quot;%1&quot;? This cannot be undone.</source>
         <translation>Usunąć rozmowę „%1”? Tego nie można cofnąć.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="520"/>
+        <location filename="../ui/pages/chat.py" line="248"/>
         <source>%1 (file not found)</source>
         <translation>%1 (nie znaleziono pliku)</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="525"/>
+        <location filename="../ui/pages/chat.py" line="253"/>
         <source>You</source>
         <translation>Ty</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="533"/>
-        <location filename="../ui/pages/chat.py" line="574"/>
+        <location filename="../ui/pages/chat.py" line="261"/>
+        <location filename="../ui/pages/chat.py" line="302"/>
         <source>Thinking</source>
         <translation>Myślenie</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="556"/>
+        <location filename="../ui/pages/chat.py" line="284"/>
         <source>%1 (only the beginning was sent)</source>
         <translation>%1 (wysłano tylko początek)</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="584"/>
+        <location filename="../ui/pages/chat.py" line="312"/>
         <source>Writing</source>
         <translation>Piszę</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="584"/>
+        <location filename="../ui/pages/chat.py" line="312"/>
         <source>Waiting for the model</source>
         <translation>Czekam na model</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="594"/>
+        <location filename="../ui/pages/chat.py" line="322"/>
         <source>Listing files: %1</source>
         <translation>Listuję pliki: %1</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="594"/>
+        <location filename="../ui/pages/chat.py" line="322"/>
         <source>Listed files: %1</source>
         <translation>Wylistowano pliki: %1</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="597"/>
+        <location filename="../ui/pages/chat.py" line="325"/>
         <source>Searching files for &quot;%1&quot;</source>
         <translation>Szukam w plikach: „%1”</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="597"/>
+        <location filename="../ui/pages/chat.py" line="325"/>
         <source>Searched files for &quot;%1&quot;</source>
         <translation>Przeszukano pliki: „%1”</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="601"/>
+        <location filename="../ui/pages/chat.py" line="342"/>
         <source>You did not save %1</source>
         <translation>Nie zapisano %1</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="602"/>
+        <location filename="../ui/pages/chat.py" line="343"/>
         <source>Saved %1</source>
         <translation>Zapisano %1</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="602"/>
+        <location filename="../ui/pages/chat.py" line="343"/>
         <source>Not saved: %1</source>
         <translation>Nie udało się zapisać: %1</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="605"/>
+        <location filename="../ui/pages/chat.py" line="346"/>
         <source>Reading %1</source>
         <translation>Czytam %1</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="605"/>
+        <location filename="../ui/pages/chat.py" line="346"/>
         <source>Read %1</source>
         <translation>Przeczytano %1</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="608"/>
+        <location filename="../ui/pages/chat.py" line="331"/>
+        <location filename="../ui/pages/chat.py" line="349"/>
         <source>%1, part %2</source>
         <translation>%1, część %2</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="611"/>
+        <location filename="../ui/pages/chat.py" line="328"/>
+        <source>Opening %1</source>
+        <translation>Otwieram %1</translation>
+    </message>
+    <message>
+        <location filename="../ui/pages/chat.py" line="328"/>
+        <source>Opened %1</source>
+        <translation>Otwarto %1</translation>
+    </message>
+    <message>
+        <location filename="../ui/pages/chat.py" line="334"/>
+        <source>You did not download %1</source>
+        <translation>Nie pobrano %1</translation>
+    </message>
+    <message>
+        <location filename="../ui/pages/chat.py" line="336"/>
+        <source>Not downloaded: %1</source>
+        <translation>Nie udało się pobrać: %1</translation>
+    </message>
+    <message>
+        <location filename="../ui/pages/chat.py" line="338"/>
+        <source>Downloading %1</source>
+        <translation>Pobieram %1</translation>
+    </message>
+    <message>
+        <location filename="../ui/pages/chat.py" line="338"/>
+        <source>Downloaded %1</source>
+        <translation>Pobrano %1</translation>
+    </message>
+    <message>
+        <location filename="../ui/pages/chat.py" line="352"/>
         <source>failed: %1</source>
         <translation>nie udało się: %1</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="619"/>
+        <location filename="../ui/pages/chat.py" line="366"/>
         <source>Searching %1: &quot;%2&quot;</source>
         <translation>Szukam w %1: „%2”</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="621"/>
+        <location filename="../ui/pages/chat.py" line="368"/>
         <source>Searched %1: &quot;%2&quot;</source>
         <translation>Wyszukano w %1: „%2”</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="623"/>
+        <location filename="../ui/pages/chat.py" line="370"/>
         <source>You did not let %1 search for: &quot;%2&quot;</source>
         <translation>Nie pozwolono %1 wyszukać: „%2”</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="628"/>
+        <location filename="../ui/pages/chat.py" line="375"/>
         <source>failed, answered without it: %1</source>
         <translation>nie udało się, odpowiedź bez wyników: %1</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="629"/>
+        <location filename="../ui/pages/chat.py" line="376"/>
         <source>results: %1</source>
         <translation>wyniki: %1</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="640"/>
+        <location filename="../ui/pages/chat.py" line="387"/>
         <source>Small</source>
         <translation>Mały</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="640"/>
+        <location filename="../ui/pages/chat.py" line="387"/>
         <source>Medium</source>
         <translation>Średni</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="640"/>
+        <location filename="../ui/pages/chat.py" line="387"/>
         <source>Large</source>
         <translation>Duży</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="640"/>
+        <location filename="../ui/pages/chat.py" line="387"/>
         <source>Very large</source>
         <translation>Bardzo duży</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="640"/>
+        <location filename="../ui/pages/chat.py" line="387"/>
         <source>Huge</source>
         <translation>Ogromny</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="660"/>
+        <location filename="../ui/pages/chat.py" line="407"/>
         <source>The server is starting…</source>
         <translation>Serwer startuje…</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="672"/>
+        <location filename="../ui/pages/chat.py" line="419"/>
         <source>Describe this image.</source>
         <translation>Opisz ten obraz.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="672"/>
+        <location filename="../ui/pages/chat.py" line="419"/>
         <source>Summarize this file.</source>
         <translation>Streść ten plik.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="680"/>
+        <location filename="../ui/pages/chat.py" line="427"/>
         <source>Could not read the image: %1</source>
         <translation>Nie udało się odczytać obrazu: %1</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="755"/>
+        <location filename="../ui/pages/chat.py" line="506"/>
         <source>Documents and images (%1)</source>
         <translation>Dokumenty i obrazy (%1)</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="756"/>
+        <location filename="../ui/pages/chat.py" line="507"/>
         <source>Documents (%1)</source>
         <translation>Dokumenty (%1)</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="765"/>
+        <location filename="../ui/pages/chat.py" line="516"/>
         <source>The selected model cannot look at images.</source>
         <translation>Wybrany model nie potrafi oglądać obrazów.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="770"/>
+        <location filename="../ui/pages/chat.py" line="521"/>
         <source>You can attach up to %1 images to a message.</source>
         <translation>Do wiadomości można dołączyć najwyżej %1 obrazy.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="774"/>
+        <location filename="../ui/pages/chat.py" line="525"/>
         <source>You can attach up to %1 files to a message.</source>
         <translation>Do wiadomości można dołączyć najwyżej %1 pliki.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="789"/>
+        <location filename="../ui/pages/chat.py" line="540"/>
         <source>the file is too large.</source>
         <translation>plik jest za duży.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="791"/>
+        <location filename="../ui/pages/chat.py" line="542"/>
         <source>only text, PDF, RTF, Office and OpenDocument files can be read.</source>
         <translation>można czytać tylko pliki tekstowe, PDF, RTF oraz dokumenty Office i OpenDocument.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="793"/>
+        <location filename="../ui/pages/chat.py" line="544"/>
         <source>the PDF is protected with a password.</source>
         <translation>PDF jest zabezpieczony hasłem.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="795"/>
+        <location filename="../ui/pages/chat.py" line="546"/>
         <source>there is no text in it (a scanned document?).</source>
         <translation>nie ma w nim tekstu (to skan?).</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="797"/>
+        <location filename="../ui/pages/chat.py" line="548"/>
         <source>the file is damaged or cannot be opened.</source>
         <translation>plik jest uszkodzony albo nie da się go otworzyć.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="807"/>
+        <location filename="../ui/pages/chat.py" line="558"/>
         <source>In the chat &quot;%1&quot; the model wants to send this to %2:</source>
         <translation>W czacie „%1” model chce wysłać do %2:</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="810"/>
+        <location filename="../ui/pages/chat.py" line="561"/>
         <source>The model has read files in this chat. Check that the query holds nothing from them that should stay on this computer.</source>
         <translation>Model czytał w tym czacie pliki. Sprawdź, czy w zapytaniu nie ma z nich nic, co powinno zostać na tym komputerze.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="813"/>
+        <location filename="../ui/pages/chat.py" line="564"/>
         <source>Don&apos;t send</source>
         <translation>Nie wysyłaj</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="839"/>
+        <location filename="../ui/pages/chat.py" line="590"/>
         <source>reading %1</source>
         <translation>czytanie %1</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="841"/>
+        <location filename="../ui/pages/chat.py" line="592"/>
         <source>creating documents</source>
         <translation>tworzenie dokumentów</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="844"/>
+        <location filename="../ui/pages/chat.py" line="594"/>
+        <source>opening web pages</source>
+        <translation>otwieranie stron</translation>
+    </message>
+    <message>
+        <location filename="../ui/pages/chat.py" line="596"/>
+        <source>downloading files</source>
+        <translation>pobieranie plików</translation>
+    </message>
+    <message>
+        <location filename="../ui/pages/chat.py" line="599"/>
         <source>Tools: allowed for the model: %1</source>
         <translation>Narzędzia: model może używać: %1</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="845"/>
+        <location filename="../ui/pages/chat.py" line="600"/>
         <source>Tools: none allowed for the model</source>
         <translation>Narzędzia: model nie ma żadnych uprawnień</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="861"/>
-        <source>Web search</source>
-        <translation>Wyszukiwanie w internecie</translation>
+        <location filename="../ui/pages/chat.py" line="757"/>
+        <source>This model cannot use tools, so it cannot open pages or folders, or save files. Attach files to the message instead.</source>
+        <translation>Ten model nie potrafi używać narzędzi, więc nie otworzy stron ani folderu i nie zapisze plików. Dołącz pliki do wiadomości.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="864"/>
-        <location filename="../ui/pages/chat.py" line="878"/>
+        <location filename="../ui/pages/chat.py" line="773"/>
+        <source>In the chat &quot;%1&quot; the model wants to download this file:</source>
+        <translation>W czacie „%1” model chce pobrać ten plik:</translation>
+    </message>
+    <message>
+        <location filename="../ui/pages/chat.py" line="776"/>
+        <source>Files from the internet can be harmful. Chata only saves it, it never opens or runs it.</source>
+        <translation>Pliki z internetu mogą być szkodliwe. Chata tylko zapisuje plik, nigdy go nie otwiera ani nie uruchamia.</translation>
+    </message>
+    <message>
+        <location filename="../ui/pages/chat.py" line="777"/>
+        <source>Download…</source>
+        <translation>Pobierz…</translation>
+    </message>
+    <message>
+        <location filename="../ui/pages/chat.py" line="778"/>
+        <source>Don&apos;t download</source>
+        <translation>Nie pobieraj</translation>
+    </message>
+    <message>
+        <location filename="../ui/pages/chat.py" line="786"/>
+        <source>Save the file</source>
+        <translation>Zapisz plik</translation>
+    </message>
+    <message>
+        <location filename="../ui/pages/chat.py" line="619"/>
+        <location filename="../ui/pages/chat.py" line="638"/>
         <source>Don&apos;t allow</source>
         <translation>Nie pozwalaj</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="869"/>
+        <location filename="../ui/pages/chat.py" line="624"/>
         <source>Allow %1</source>
         <translation>Pozwól na %1</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="871"/>
+        <location filename="../ui/pages/chat.py" line="626"/>
         <source>%1 (add an API key in Settings)</source>
         <translation>%1 (dodaj klucz API w Ustawieniach)</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="875"/>
+        <location filename="../ui/pages/chat.py" line="630"/>
+        <source>Allow opening web pages</source>
+        <translation>Pozwól otwierać strony</translation>
+    </message>
+    <message>
+        <location filename="../ui/pages/chat.py" line="632"/>
+        <source>Allow downloading files (asks every time)</source>
+        <translation>Pozwól pobierać pliki (zawsze pyta)</translation>
+    </message>
+    <message>
+        <location filename="../ui/pages/chat.py" line="635"/>
         <source>Files on this computer</source>
         <translation>Pliki na tym komputerze</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="888"/>
+        <location filename="../ui/pages/chat.py" line="648"/>
         <source>Allow creating documents (asks every time)</source>
         <translation>Pozwól tworzyć dokumenty (zawsze pyta)</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="883"/>
+        <location filename="../ui/pages/chat.py" line="643"/>
         <source>Choose another folder…</source>
         <translation>Wybierz inny folder…</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="898"/>
+        <location filename="../ui/pages/chat.py" line="616"/>
+        <source>Internet</source>
+        <translation>Internet</translation>
+    </message>
+    <message>
+        <location filename="../ui/pages/chat.py" line="658"/>
         <source>Allow reading &quot;%1&quot;</source>
         <translation>Pozwól czytać „%1”</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="899"/>
+        <location filename="../ui/pages/chat.py" line="659"/>
         <source>Allow reading a folder…</source>
         <translation>Pozwól czytać folder…</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="949"/>
+        <location filename="../ui/pages/chat.py" line="719"/>
         <source>Folder the model may read</source>
         <translation>Folder, który model może czytać</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="987"/>
-        <source>This model cannot use tools, so it cannot open the folder or save documents. Attach files to the message instead.</source>
-        <translation>Ten model nie potrafi używać narzędzi, więc nie otworzy folderu ani nie zapisze dokumentu. Dołącz pliki do wiadomości.</translation>
-    </message>
-    <message>
-        <location filename="../ui/pages/chat.py" line="1008"/>
+        <location filename="../ui/pages/chat.py" line="802"/>
         <source>In the chat &quot;%1&quot; the model made a document: %2</source>
         <translation>W czacie „%1” model przygotował dokument: %2</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="1013"/>
+        <location filename="../ui/pages/chat.py" line="807"/>
         <source>Text copied unchanged from %1.</source>
         <translation>Tekst skopiowany bez zmian z pliku %1.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="1014"/>
+        <location filename="../ui/pages/chat.py" line="808"/>
         <source>Text written by the model. Check it: if it was meant to copy a file, it may differ.</source>
         <translation>Tekst napisany przez model. Sprawdź go: jeśli miał skopiować plik, może się różnić.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="1022"/>
+        <location filename="../ui/pages/chat.py" line="816"/>
         <source>Save…</source>
         <translation>Zapisz…</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="1023"/>
+        <location filename="../ui/pages/chat.py" line="817"/>
         <source>Don&apos;t save</source>
         <translation>Nie zapisuj</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="1041"/>
+        <location filename="../ui/pages/chat.py" line="835"/>
         <source>Save the document</source>
         <translation>Zapisz dokument</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="1058"/>
+        <location filename="../ui/pages/chat.py" line="852"/>
         <source>The model got stuck repeating itself and was stopped. Ask again or rephrase; a larger model may cope better.</source>
         <translation>Model utknął w powtarzaniu się i został zatrzymany. Zadaj pytanie ponownie lub sformułuj je inaczej; większy model może sobie lepiej poradzić.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="1061"/>
+        <location filename="../ui/pages/chat.py" line="855"/>
         <source>The reply hit the length limit and was cut off. Type &quot;continue&quot; to get the rest.</source>
         <translation>Odpowiedź osiągnęła limit długości i została ucięta. Napisz „kontynuuj”, aby dostać resztę.</translation>
     </message>
     <message>
-        <location filename="../ui/pages/chat.py" line="1078"/>
+        <location filename="../ui/pages/chat.py" line="872"/>
         <source>Sources</source>
         <translation>Źródła</translation>
     </message>

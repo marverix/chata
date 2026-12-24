@@ -1,10 +1,10 @@
-# Web search
+# Web search and pages
 
 [Documentation index](README.md)
 
 Web search is **off until you allow it**. Open the tools menu with the wrench button next to Send.
 
-<img src="images/tools-menu.png" alt="Tools menu: Don't allow, Allow Wikipedia, Allow LangSearch, and access to a folder" width="370">
+<img src="images/tools-menu.png" alt="Tools menu: Don't allow, Allow Wikipedia and LangSearch, opening pages, downloading files, and access to files" width="370">
 
 | Engine | Key | Covers |
 |---|---|---|
@@ -29,9 +29,25 @@ message and answers without results.
 Sources are listed under the answer and numbered to match the citations. If a search fails, you still get an
 answer, with a notice. A small model can misread or ignore results, so check the sources for anything important.
 
+## Opening web pages
+
+Tick **Allow opening web pages** and a model with tool support can read a whole page or online PDF when the
+short search result is not enough, up to four parts per answer.
+
+It can only open addresses that came from search results or that you typed into the chat. It cannot make up an
+address, so it cannot smuggle anything out in one. Addresses on your computer or local network are blocked.
+Each reply lists the pages it opened.
+
+## Downloading files
+
+Tick **Allow downloading files (asks every time)** to let the model fetch a file for you: one whose address you
+typed, or that a search or an opened page offered. You see the full address first, then choose where to save it.
+The limit is 200 MB. Chata never opens or runs what it downloads; treat it like any file from the internet.
+
 ## What is sent
 
-The search query (or your message, for models without tools) goes to the allowed engines and nowhere else.
+The search query (or your message, for models without tools) goes to the allowed engines. Opening a page or
+downloading a file sends a normal web request to that site, which sees your IP address. Nothing else is sent.
 
 ## Chats that have read files
 

@@ -43,6 +43,7 @@ The settings file holds your keys as plain text; on Linux and macOS only your us
 |---|---|---|
 | Opening the model page, searching, downloading | Hugging Face | Search words, file requests, your token if set |
 | Web search you allowed | Wikipedia or LangSearch | The search query or your message |
+| Opening a page or downloading a file you allowed | The site in the address | A web request (your IP address) |
 
 Conversations, pictures and answers are otherwise processed and stored locally.
 
