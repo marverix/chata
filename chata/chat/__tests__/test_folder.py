@@ -9,8 +9,8 @@ from chata.chat import folder
 def root(tmp_path):
     root = tmp_path / "shared"
     (root / "sub").mkdir(parents=True)
-    (root / "notes.txt").write_text("Project notes\nDeadline: 14 March\n")
-    (root / "sub" / "recipe.md").write_text("flour 250 g\n")
+    (root / "notes.txt").write_bytes(b"Project notes\nDeadline: 14 March\n")  # sizes are asserted
+    (root / "sub" / "recipe.md").write_bytes(b"flour 250 g\n")
     (root / ".env").write_text("TOKEN=deadline")
     (tmp_path / "secret.txt").write_text("outside deadline")
     return root
