@@ -16,12 +16,10 @@ class Settings:
     listen_on_network: bool = False  # bind 0.0.0.0: everyone on the network can use the server, without a password
     chat_font_size: int = 16  # pixels, the conversation only
     hf_token: str = ""  # Hugging Face access token, optional
-    enabled_tools: list[str] = field(default_factory=list)  # permissions given to the model in the chat, see chata.chat.tools
+    # Permissions belong to a chat (chata.chat.tools.ChatTools); these two are what the next new chat starts with.
+    enabled_tools: list[str] = field(default_factory=list)
+    tool_pages: bool = False
     langsearch_api_key: str = ""
-    tool_folder: str = ""  # the folder the model may read with its tools; empty = none
-    tool_save: bool = False  # the model may propose documents; the user confirms every save
-    tool_pages: bool = False  # the model may read web pages from search results or the user's own links
-    tool_download: bool = False  # the model may offer downloads; the user confirms every one
     image_copy: bool = True  # keep our own copy of attached images (else only the path to the original)
     image_downscale: bool = True  # shrink big images before the model gets them: faster, fewer tokens
 

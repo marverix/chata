@@ -1,6 +1,6 @@
 import html
 import uuid
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -68,6 +68,7 @@ class ChatPage(QWidget):
 
     # An answer ended while the window was not focused: (session id, its title, whether it went well).
     answered_away = Signal(int, str, bool)
+    tools_page_requested = Signal()  # a tool in the menu has to be set up first
 
     def __init__(self, manager: sm.ServerManager, store: SessionStore, start_server, settings: Settings):
         super().__init__()
@@ -87,6 +88,8 @@ class ChatPage(QWidget):
         self.model = ""  # who is writing it
         self.found: list = []
         self.live: ModelMessage | None = None  # its bubble, while its chat is on screen
+        self.draft: tools.ChatTools | None = None  # tools chosen while no chat is open yet
+        self.answer_folder = ""  # the folder of the chat being answered: where its save dialogs start
 
         self.banner = QFrame()
         self.banner.setObjectName("Banner")
@@ -189,9 +192,17 @@ class ChatPage(QWidget):
                 self.sessions.setCurrentItem(item)
         self.sessions.blockSignals(False)
 
+    def _create_session(self) -> int:
+        chosen = (self.draft if self.session_id is None else None) or self._default_tools()
+        sid = self.store.create()
+        self.store.set_tools(sid, chosen)
+        self.draft = None
+        return sid
+
     def new_session(self) -> None:
-        self.session_id = self.store.create()
+        self.session_id = self._create_session()
         self._reload_sessions(self.session_id)
+        self._refresh_tools()
         self._render()
         self._update_badge()
 
@@ -210,11 +221,14 @@ class ChatPage(QWidget):
         if sid == self.session_id:
             self.session_id = None
         self._reload_sessions()
+        self._refresh_tools()
         self._render()
         self._update_badge()
 
     def _session_picked(self, item) -> None:
         self.session_id = item.data(Qt.ItemDataRole.UserRole) if item else None
+        self.draft = None
+        self._refresh_tools()
         self._render()
         self._update_badge()
 
@@ -437,7 +451,7 @@ class ChatPage(QWidget):
             return
         text = text or (self.tr("Summarize this file.") if files else self.tr("Describe this image."))
         if self.session_id is None:
-            self.session_id = self.store.create()
+            self.session_id = self._create_session()
         try:  # read the pictures first: a broken file should stop the send, not leave half a message
             image_parts = [{"type": "image_url", "image_url": {"url": attachments.encode(p, self.settings.image_downscale)}}
                            for p in chosen]
@@ -473,13 +487,15 @@ class ChatPage(QWidget):
         if image_parts:  # only the message being answered carries its pictures
             history[-1]["content"] = [{"type": "text", "text": history[-1]["content"]}, *image_parts]
         sid = self.session_id
-        engines = self._refresh_tools()
-        search = ({"engines": engines, "api_key": self.settings.langsearch_api_key,
+        allowed = self._refresh_tools()
+        self._remember_tools(self._chat_tools())  # this is now the last used chat
+        self.answer_folder = allowed.folder
+        search = ({"engines": list(allowed.engines), "api_key": self.settings.langsearch_api_key,
                    "lang": (self.settings.language or QLocale().name())[:2].lower() or "en"}
-                  if engines else None)
+                  if allowed.engines else None)
         self.worker = ChatWorker(self.manager.base_url, self.manager.model_id, history, text, search, guarded,
-                                 self.settings.tool_folder, self.settings.tool_save, attached,
-                                 self.settings.tool_pages, self.settings.tool_download, urls, self)
+                                 allowed.folder, allowed.save, attached, allowed.pages, allowed.download, urls,
+                                 self)
         self.worker.save_needed.connect(self._ask_save)
         self.worker.noted.connect(self._on_noted)
         self.worker.download_needed.connect(self._ask_download)
@@ -593,36 +609,63 @@ class ChatPage(QWidget):
         self._update_live()
 
     # --- tools the model may use ----------------------------------------------
-    def _refresh_tools(self) -> list[str]:
-        """Drop permissions that cannot be used (LangSearch lost its key), show the state on the button, and
-        return what the model may use now."""
+    def _default_tools(self) -> tools.ChatTools:
+        """What a new chat starts with: the internet choices of the last used one, nothing that touches files."""
+        return tools.ChatTools(tuple(self.settings.enabled_tools), pages=self.settings.tool_pages)
+
+    def _chat_tools(self) -> tools.ChatTools:
+        """What the user chose for the chat on screen."""
+        if self.session_id is None:
+            return self.draft or self._default_tools()
+        return self.store.tools(self.session_id) or self._default_tools()
+
+    def _store_tools(self, chosen: tools.ChatTools) -> None:
+        if self.session_id is None:
+            self.draft = chosen
+        else:
+            self.store.set_tools(self.session_id, chosen)
+
+    def _set_tools(self, **changes) -> None:
+        """A choice the user made in the menu."""
+        chosen = replace(self._chat_tools(), **changes)
+        self._store_tools(chosen)
+        self._remember_tools(chosen)
+        self._refresh_tools()
+
+    def _remember_tools(self, chosen: tools.ChatTools) -> None:
         st = self.settings
-        allowed = tools.allowed(st.enabled_tools, st.langsearch_api_key)
-        gone = bool(st.tool_folder) and not Path(st.tool_folder).is_dir()
-        if allowed != st.enabled_tools or gone:
-            st.enabled_tools = allowed
-            st.tool_folder = "" if gone else st.tool_folder
+        if (st.enabled_tools, st.tool_pages) != (list(chosen.engines), chosen.pages):
+            st.enabled_tools, st.tool_pages = list(chosen.engines), chosen.pages
             st.save()
+
+    def _refresh_tools(self) -> tools.ChatTools:
+        """Show the state on the button, and return what the model may use in this chat right now."""
+        chosen = self._chat_tools()
+        if chosen.folder and not Path(chosen.folder).is_dir():
+            chosen = replace(chosen, folder="")
+            self._store_tools(chosen)
+        # An engine that cannot be used (LangSearch without a key) stays chosen, it is only left out.
+        engines = tools.allowed(list(chosen.engines), self.settings.langsearch_api_key)
         names = {p.id: p.name for p in tools.PERMISSIONS}
-        shown = [names[i] for i in allowed]
-        if st.tool_folder:
-            shown.append(self.tr("reading %1").replace("%1", st.tool_folder))
-        if st.tool_save:
+        shown = [names[i] for i in engines]
+        if chosen.folder:
+            shown.append(self.tr("reading %1").replace("%1", chosen.folder))
+        if chosen.save:
             shown.append(self.tr("creating documents"))
-        if st.tool_pages:
+        if chosen.pages:
             shown.append(self.tr("opening web pages"))
-        if st.tool_download:
+        if chosen.download:
             shown.append(self.tr("downloading files"))
         theme.set_flag(self.tools_btn, "on", bool(shown))
         self.tools_btn.setToolTip(
             self.tr("Tools: allowed for the model: %1").replace("%1", ", ".join(shown))
             if shown else self.tr("Tools: none allowed for the model"))
-        return allowed
+        return replace(chosen, engines=tuple(engines))
 
     def _open_tools(self) -> None:
-        """A menu that stays open while the user ticks permissions. What the model searches for is sent to the
-        engines allowed here, and to no other place."""
-        st = self.settings
+        """A menu that stays open while the user ticks permissions for this chat. What the model searches for is
+        sent to the engines allowed here, and to no other place."""
+        key = self.settings.langsearch_api_key
         self._refresh_tools()
         menu = QMenu(self)
         menu.setMinimumWidth(300)
@@ -632,6 +675,13 @@ class ChatPage(QWidget):
             action.setDefaultWidget(widget)
             menu.addAction(action)
 
+        def link(text: str, clicked) -> None:
+            button = QPushButton(text)
+            button.setObjectName("MenuLink")
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda: (menu.close(), clicked()))
+            row(button)
+
         title = QLabel(self.tr("Internet"))
         title.setObjectName("MenuTitle")
         row(title)
@@ -639,13 +689,11 @@ class ChatPage(QWidget):
         row(none)
         boxes: dict[str, QCheckBox] = {}
         for perm in tools.PERMISSIONS:
-            usable = tools.available(perm.id, st.langsearch_api_key)
-            label = self.tr("Allow %1").replace("%1", perm.name)
-            if not usable:
-                label = self.tr("%1 (add an API key in Settings)").replace("%1", label)
-            boxes[perm.id] = QCheckBox(label)
-            boxes[perm.id].setEnabled(usable)
+            boxes[perm.id] = QCheckBox(self.tr("Allow %1").replace("%1", perm.name))
             row(boxes[perm.id])
+            if not tools.available(perm.id, key):
+                boxes[perm.id].setEnabled(False)
+                link(self.tr("Set up %1 in Tools…").replace("%1", perm.name), self.tools_page_requested.emit)
         pages = QCheckBox(self.tr("Allow opening web pages"))
         row(pages)
         downloading = QCheckBox(self.tr("Allow downloading files (asks every time)"))
@@ -658,77 +706,52 @@ class ChatPage(QWidget):
         row(no_folder)
         reading = QCheckBox()
         row(reading)
-        if st.tool_folder:  # ticking it off is the same as "Don't allow"; another folder has its own line
-            another = QPushButton(self.tr("Choose another folder…"))
-            another.setObjectName("MenuLink")
-            another.setCursor(Qt.CursorShape.PointingHandCursor)
-            row(another)
-            another.clicked.connect(lambda: (menu.close(), self._choose_folder()))
+        if self._chat_tools().folder:  # ticking it off is "Don't allow"; another folder has its own line
+            link(self.tr("Choose another folder…"), self._choose_folder)
         saving = QCheckBox(self.tr("Allow creating documents (asks every time)"))
         row(saving)
         for box in (none, *boxes.values(), pages, downloading, no_folder, reading, saving):
             box.setObjectName("MenuCheck")
 
         def sync() -> None:
-            no_folder.setChecked(not st.tool_folder and not st.tool_save)
-            saving.setChecked(st.tool_save)
-            reading.setChecked(bool(st.tool_folder))
-            name = Path(st.tool_folder).name or st.tool_folder
-            reading.setText(self.tr("Allow reading \"%1\"").replace("%1", name) if st.tool_folder
+            chosen = self._chat_tools()
+            usable = tools.allowed(list(chosen.engines), key)
+            no_folder.setChecked(not chosen.folder and not chosen.save)
+            saving.setChecked(chosen.save)
+            reading.setChecked(bool(chosen.folder))
+            name = Path(chosen.folder).name or chosen.folder
+            reading.setText(self.tr("Allow reading \"%1\"").replace("%1", name) if chosen.folder
                             else self.tr("Allow reading a folder…"))
-            none.setChecked(not (st.enabled_tools or st.tool_pages or st.tool_download))
-            pages.setChecked(st.tool_pages)
-            downloading.setChecked(st.tool_download)
+            none.setChecked(not (usable or chosen.pages or chosen.download))
+            pages.setChecked(chosen.pages)
+            downloading.setChecked(chosen.download)
             for tool_id, box in boxes.items():
-                box.setChecked(tool_id in st.enabled_tools)
+                box.setChecked(tool_id in usable)
 
-        def changed(tool_id: str | None, on: bool) -> None:
-            if tool_id is None:  # "Don't allow" clears the rest
-                st.enabled_tools, st.tool_pages, st.tool_download = [], False, False
-            elif on:
-                st.enabled_tools = [*st.enabled_tools, tool_id]
-            else:
-                st.enabled_tools = [t for t in st.enabled_tools if t != tool_id]
-            st.save()
-            self._refresh_tools()
+        def change(**changes) -> None:
+            self._set_tools(**changes)
             sync()
 
-        def forbid_files() -> None:
-            st.tool_folder, st.tool_save = "", False
-            st.save()
-            self._refresh_tools()
-            sync()
+        def engine_clicked(tool_id: str, on: bool) -> None:
+            engines = set(self._chat_tools().engines)
+            engines = engines | {tool_id} if on else engines - {tool_id}
+            change(engines=tuple(i for i in tools.IDS if i in engines))
 
         def reading_clicked(on: bool) -> None:
             if on:
                 menu.close()
                 self._choose_folder()
             else:
-                st.tool_folder = ""
-                st.save()
-                self._refresh_tools()
-                sync()
+                change(folder="")
 
-        def saving_clicked(on: bool) -> None:
-            st.tool_save = on
-            st.save()
-            self._refresh_tools()
-            sync()
-
-        def internet_clicked(name: str, on: bool) -> None:
-            setattr(st, name, on)
-            st.save()
-            self._refresh_tools()
-            sync()
-
-        pages.clicked.connect(lambda on: internet_clicked("tool_pages", on))
-        downloading.clicked.connect(lambda on: internet_clicked("tool_download", on))
-        saving.clicked.connect(saving_clicked)
-        no_folder.clicked.connect(forbid_files)
+        pages.clicked.connect(lambda on: change(pages=on))
+        downloading.clicked.connect(lambda on: change(download=on))
+        saving.clicked.connect(lambda on: change(save=on))
+        no_folder.clicked.connect(lambda: change(folder="", save=False))
         reading.clicked.connect(reading_clicked)
-        none.clicked.connect(lambda: changed(None, True))
+        none.clicked.connect(lambda: change(engines=(), pages=False, download=False))
         for tool_id, box in boxes.items():
-            box.clicked.connect(lambda on, t=tool_id: changed(t, on))
+            box.clicked.connect(lambda on, t=tool_id: engine_clicked(t, on))
         sync()
         menu.adjustSize()
         size = menu.sizeHint()
@@ -736,11 +759,9 @@ class ChatPage(QWidget):
 
     def _choose_folder(self) -> None:
         chosen = QFileDialog.getExistingDirectory(self, self.tr("Folder the model may read"),
-                                                  self.settings.tool_folder)
+                                                  self._chat_tools().folder)
         if chosen:
-            self.settings.tool_folder = str(Path(chosen).resolve())
-            self.settings.save()
-        self._refresh_tools()
+            self._set_tools(folder=str(Path(chosen).resolve()))
 
     def showEvent(self, event) -> None:  # the key or the selected model may have changed meanwhile
         self._refresh_tools()
@@ -799,7 +820,7 @@ class ChatPage(QWidget):
             box.exec()
             if box.clickedButton() is not accept:
                 return
-            start = self.settings.tool_folder or QStandardPaths.writableLocation(
+            start = self.answer_folder or QStandardPaths.writableLocation(
                 QStandardPaths.StandardLocation.DownloadLocation)
             suggested = export.unused(Path(start) / web.file_name(request.url))  # never overwrites unasked
             request.path, _ = QFileDialog.getSaveFileName(self, self.tr("Save the file"), str(suggested))
@@ -847,7 +868,7 @@ class ChatPage(QWidget):
 
     def _save_as(self, request: SaveRequest) -> None:
         proposal = request.proposal
-        start = self.settings.tool_folder or QStandardPaths.writableLocation(
+        start = self.answer_folder or QStandardPaths.writableLocation(
             QStandardPaths.StandardLocation.DocumentsLocation)
         suffix = Path(proposal.name).suffix
         chosen, _ = QFileDialog.getSaveFileName(

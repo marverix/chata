@@ -17,6 +17,17 @@
   stopped. A running download is cancelled too. Enter never stops a reply.
 - A reply that used a tool keeps a line saying what was searched, where, and how it went.
 
+## Tools of a chat
+
+What the model may use is chosen per chat, with the wrench next to **Send**: search engines, opening pages,
+downloading, reading a folder and creating documents. Each chat remembers its own choice, so changing it in one
+leaves the others alone.
+
+A new chat takes the search engines and **Allow opening web pages** from the one you used last. Downloading, the
+folder and creating documents always start off, because they reach your files or write to the disk.
+
+The **Tools** tab describes every tool and holds what is set up once, such as the LangSearch key.
+
 ## Reasoning
 
 Thinking models write their reasoning first. It is collapsed under **Thinking**; click to open it.
@@ -53,7 +64,7 @@ parts. It cannot change anything.
 
 <img src="images/tools-menu.png" alt="The tools menu" width="370">
 
-- Off until you choose a folder. The choice applies to all chats until you select **Don't allow**.
+- Off until you choose a folder. Each chat has its own, and you can change it at any time.
 - The model stays inside the folder: `..` and links that lead elsewhere do not work. Hidden files and folders
   (names starting with a dot, such as `.env` or `.ssh`) are invisible to it.
 - Each reply keeps a line for every listing, search and file read.

@@ -69,7 +69,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 | `llm/reasoning.py` | Split `<think>` reasoning from answers (shared by server and chat) |
 | `llm/loops.py` | Detect a model stuck repeating itself (`LoopGuard`), used by the server to stop it |
 | `server/api.py` | FastAPI + OpenVINO GenAI server; `python -m chata.server` runs it (`server/__main__.py`) |
-| `chat/tools.py` | Permissions the user gives the model (web search engines for now), shown in the chat's tools menu |
+| `chat/tools.py` | What the model may use in a chat (`ChatTools`) and the search engine permissions, shown in the chat's tools menu |
 | `chat/websearch.py` | Chat web search: Wikipedia (no key) or LangSearch API; builds the prompt with results |
 | `chat/web.py` | `open_page` and `download_file`: which addresses are allowed, fetching, HTML to text (no Qt) |
 | `chat/sessions.py` | SQLite chat sessions (messages keep the paths of their images) |
@@ -82,7 +82,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 | `ui/chat_worker.py` | The thread for one answer: streaming, running the model's tools, asking the page for approval |
 | `ui/language.py` | Discover and install Qt translators |
 | `ui/main_window.py`, `ui/markdown.py`, `ui/workers.py` | Main window, Markdown rendering of the transcript, `Worker` thread |
-| `ui/pages/` | One module per tab: `dashboard`, `models`, `chat`, `settings` |
+| `ui/pages/` | One module per tab: `dashboard`, `models`, `chat`, `tools`, `settings` |
 | `ui/kit/` | Look and shared widgets: `theme` (colors, font, QSS), `transcript` (chat bubbles), `icons` (line icons, status mark), `nav` (`NavStack`), `widgets` (`Card`, `chip`), `attachment_bar` (pictures and files waiting to be sent), `removable_list` (rows with a trash can on hover) |
 
 ## Rules that came from real bugs
@@ -222,7 +222,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 
 ## Folder tools
 
-- One folder, chosen in the tools menu (`Settings.tool_folder`, empty by default), read only. Every path goes
+- One folder per chat, chosen in the tools menu (`ChatTools.folder`, empty by default), read only. Every path goes
   through `folder._inside` (resolved, inside the root, no hidden parts); a new tool must use it too.
 - Offered only to models with tool support, together with the search tools (`ChatWorker._run_with_tool`);
   `MAX_STEPS` and `MAX_ANSWER_CHARS` bound an answer.
@@ -234,7 +234,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 
 - The model only proposes (`save_document`: name, and content or `copy_of`). The GUI shows the text, then the user
   picks the path in the save dialog. Never let the model choose a path or write without that.
-- Off by default (`Settings.tool_save`).
+- Off by default (`ChatTools.save`).
 - `copy_of` takes the file's own text. LFM3 retyped a file instead and lost a Polish letter, hence the hint appended
   to `read_file` results (`export.copy_hint`) and the line in the preview saying where the text came from.
 - Model-written text is Markdown with line breaks kept; copied text is kept line by line unless it is `.md`.
@@ -265,6 +265,17 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 - Checked by hand on Qwen3.5-4B-int4 (CPU), downscaled and original size; there is no automated model test, the CI
   machines cannot run one. Thumbnails in the transcript live in the cache folder and can be deleted any time.
 
+## Tools and permissions
+
+- **Two places, do not mix them.** Setting a tool up (an API key, later an installation) is global: the Tools tab
+  (`ui/pages/tools.py`) and `Settings`. What the model may use is per chat: the tools menu, stored as
+  `chat/tools.ChatTools` in `sessions.tools`, so it can be changed without leaving the chat.
+- A new chat inherits only the search engines and opening pages, from the last used chat (`Settings.enabled_tools`
+  and `tool_pages` remember them). Folder, creating documents and downloading always start off; a new permission
+  that reaches the user's files or writes to disk must too.
+- A tool that is not set up is greyed out in the menu with a link to the Tools tab, and stays chosen.
+- A save or download dialog of an answer uses that chat's folder (`ChatPage.answer_folder`), not the one on screen.
+
 ## Web search in the chat
 
 - Two modes, chosen per model. `/health` reports `tools: true` when the model's chat template renders `tools`
@@ -274,11 +285,9 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
   Without tool support, `ChatWorker._with_search` searches for every message itself (LangSearch if allowed, else
   the first allowed engine) and puts the results in front of the last question. Checked end to end on LFM3-1.7B
   (CPU) with one engine: "Hi" makes no search, a factual question does; both engines at once and other families are untested.
-- Permissions: the wrench button right of Send opens the tools menu (`chat/tools.py` lists the permissions;
-  Settings keeps them in `enabled_tools`). "Web search" offers Don't allow / Allow Wikipedia / Allow LangSearch.
-  More tools and permissions will be added there. This is the only place where the GUI sends user text outside
-  the machine, and only to the engines allowed in that menu. Settings holds only the LangSearch key; without it
-  that row is disabled. Keep it that way and keep it visible.
+- Permissions: the wrench button right of Send opens the tools menu (`chat/tools.py`). "Web search" offers Don't
+  allow / Allow Wikipedia / Allow LangSearch. This is the only place where the GUI sends user text outside the
+  machine, and only to the engines allowed in that menu. Keep it that way and keep it visible.
 - Wikipedia is the default (no key, official API, article introductions) but covers encyclopedic
   knowledge only; LangSearch (free API key, no card, 5 requests/s) covers the web. Brave was removed because its
   free plan asks for a credit card, DuckDuckGo because its HTML endpoint answers automated traffic with a

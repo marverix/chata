@@ -1,6 +1,7 @@
 import sqlite3
 
 from chata.chat.sessions import SessionStore
+from chata.chat.tools import ChatTools
 
 
 def test_roundtrip(tmp_path):
@@ -26,3 +27,18 @@ def test_reply_remembers_model_and_tools_also_in_an_old_database(tmp_path):
     s.add(a, "user", "hi")
     s.add(a, "assistant", "hello", meta=meta)
     assert [m.meta for m in s.messages(a)] == [{}, meta]
+
+
+def test_each_chat_keeps_its_own_tools_also_in_an_old_database(tmp_path):
+    old = sqlite3.connect(tmp_path / "s.db")
+    old.execute("CREATE TABLE sessions (id INTEGER PRIMARY KEY, title TEXT NOT NULL, created REAL, updated REAL)")
+    old.execute("INSERT INTO sessions VALUES (1, 'old', 1, 1)")
+    old.commit()
+    old.close()
+    s = SessionStore(tmp_path / "s.db")
+    assert s.tools(1) is None  # nothing stored: the chat starts like a new one
+    b = s.create("two")
+    s.set_tools(1, ChatTools(("wikipedia",), folder="/docs"))
+    assert s.tools(1) == ChatTools(("wikipedia",), folder="/docs")
+    assert s.tools(b) is None
+    assert [x.id for x in s.sessions()] == [b, 1]  # choosing tools does not count as using the chat

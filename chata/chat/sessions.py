@@ -4,6 +4,7 @@ import time
 from dataclasses import dataclass, field
 
 from chata.chat import attachments
+from chata.chat.tools import ChatTools
 from chata.core.paths import data_dir
 
 
@@ -36,6 +37,9 @@ class SessionStore:
                 role TEXT NOT NULL, content TEXT NOT NULL, ts REAL);
             """
         )
+        if "tools" not in {row[1] for row in self.db.execute("PRAGMA table_info(sessions)")}:  # older databases
+            self.db.execute("ALTER TABLE sessions ADD COLUMN tools TEXT NOT NULL DEFAULT ''")
+            self.db.commit()
         columns = {row[1] for row in self.db.execute("PRAGMA table_info(messages)")}
         if "images" not in columns:  # databases from before images could be attached
             self.db.execute("ALTER TABLE messages ADD COLUMN images TEXT NOT NULL DEFAULT ''")
@@ -76,6 +80,16 @@ class SessionStore:
 
     def set_title(self, session_id: int, title: str) -> None:
         self.db.execute("UPDATE sessions SET title = ? WHERE id = ?", (title, session_id))
+        self.db.commit()
+
+    def tools(self, session_id: int) -> ChatTools | None:
+        """What the model may use in this chat; None if nothing was stored (a chat from an older version)."""
+        row = self.db.execute("SELECT tools FROM sessions WHERE id = ?", (session_id,)).fetchone()
+        return ChatTools.from_dict(json.loads(row[0])) if row and row[0] else None
+
+    def set_tools(self, session_id: int, chosen: ChatTools) -> None:
+        # Not a use of the chat: `updated`, and with it the order of the list, stays.
+        self.db.execute("UPDATE sessions SET tools = ? WHERE id = ?", (json.dumps(chosen.to_dict()), session_id))
         self.db.commit()
 
     def delete(self, session_id: int) -> None:

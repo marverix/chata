@@ -2,7 +2,8 @@
 
 [Documentation index](README.md)
 
-Web search is **off until you allow it**. Open the tools menu with the wrench button next to Send.
+Web search is **off until you allow it**. Open the tools menu with the wrench button next to Send. The choice
+belongs to [that chat](chat.md#tools-of-a-chat).
 
 <img src="images/tools-menu.png" alt="Tools menu: Don't allow, Allow Wikipedia and LangSearch, opening pages, downloading files, and access to files" width="370">
 
@@ -14,7 +15,7 @@ Web search is **off until you allow it**. Open the tools menu with the wrench bu
 ## Setting up LangSearch
 
 1. Create a free API key at <https://langsearch.com> (no card needed).
-2. Paste it in **Settings → Web search**.
+2. Paste it in **Tools → LangSearch**. This is done once.
 3. In the chat, open the tools menu and tick **Allow LangSearch**.
 
 The free plan limits requests per second and tokens per day; if it is exhausted, the chat shows the service's

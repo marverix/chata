@@ -11,7 +11,6 @@
 | Language | System default, English or Polish. Applies after a restart. |
 | Server port | A random free port between 51000 and 52000 (default), or a fixed one. |
 | Listen on all network interfaces | Off by default. On: the server binds `0.0.0.0`, see the warning below. |
-| LangSearch API key | Enables LangSearch in the chat's tools menu. |
 | Keep a copy of attached images | On: a copy lives in Chata's data folder. Off: only the path is remembered. |
 | Shrink large images | Limits the longer side to 1024 px; much faster on a GPU. |
 | Hugging Face token | Optional, for gated models and higher rate limits. Checked when saved. |
@@ -22,6 +21,16 @@ Server settings apply the next time the server starts.
 > password and no encryption, so anyone who can reach your computer can use the model. Use it at your own risk.
 
 The text size of the conversation is set with the button above the chat.
+
+## Tools tab
+
+![Tools page](images/tools.png)
+
+| Setting | Meaning |
+|---|---|
+| LangSearch API key | Enables LangSearch in the chat's tools menu. |
+
+Which tools a chat may use is chosen in [the chat](chat.md#tools-of-a-chat), not here.
 
 ## The settings file
 

@@ -2,7 +2,7 @@
 import html
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from chata.ui.kit import theme
 
@@ -35,6 +35,21 @@ class Card(QFrame):
         self.body.addWidget(row)
         self._rows += 1
         return widget
+
+
+def scrolling_column(page: QWidget) -> QVBoxLayout:
+    """Fill a page with one column of cards that scrolls; returns the layout to add them to."""
+    content = QWidget()
+    content.setObjectName("Plain")
+    column = QVBoxLayout(content)
+    column.setContentsMargins(0, 0, 6, 0)
+    column.setSpacing(14)
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setFrameShape(QFrame.Shape.NoFrame)
+    scroll.setWidget(content)
+    QVBoxLayout(page).addWidget(scroll)
+    return column
 
 
 def muted_label(text: str, name: str = "Muted", wrap: bool = False) -> QLabel:

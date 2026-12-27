@@ -85,7 +85,7 @@ The full walkthrough is in [Getting started](docs/getting-started.md).
 
 | Images in the chat | Settings |
 |---|---|
-| <img src="docs/images/chat-images.png" alt="A conversation about an attached picture"> | <img src="docs/images/settings.png" alt="Settings: language, web search key, images, Hugging Face token"> |
+| <img src="docs/images/chat-images.png" alt="A conversation about an attached picture"> | <img src="docs/images/settings.png" alt="Settings: language, server, images, Hugging Face token"> |
 
 ## API
 

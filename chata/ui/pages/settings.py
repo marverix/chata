@@ -1,8 +1,7 @@
 from huggingface_hub import HfApi
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
-    QAbstractSpinBox, QCheckBox, QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QRadioButton, QScrollArea,
-    QFrame, QSpinBox, QVBoxLayout, QWidget,
+    QAbstractSpinBox, QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QPushButton, QRadioButton, QSpinBox, QWidget,
 )
 
 from chata.ui import language
@@ -10,7 +9,7 @@ from chata.chat import attachments
 from chata.core import network
 from chata.core.settings import Settings
 from chata.ui.kit import theme
-from chata.ui.kit.widgets import Card, muted_label
+from chata.ui.kit.widgets import Card, muted_label, scrolling_column
 from chata.ui.workers import Worker
 
 
@@ -41,26 +40,6 @@ class SettingsPage(QWidget):
         lang_card.body.addSpacing(12)
         lang_card.body.addLayout(lang_row)
         lang_card.body.addStretch(1)
-
-        # Web search: the engine is picked in the chat; here is only the key LangSearch needs
-        self.langsearch_key = QLineEdit(settings.langsearch_api_key)
-        self.langsearch_key.setEchoMode(QLineEdit.EchoMode.Password)
-        self.langsearch_key.setPlaceholderText(self.tr("LangSearch API key"))
-        self.langsearch_key.editingFinished.connect(self._langsearch_key_changed)
-        search_hint = muted_label(self.tr(
-            "Optional. Wikipedia needs no key but covers encyclopedic knowledge only, not news or prices. "
-            "LangSearch searches the whole web: create a free API key at langsearch.com (no card needed) and "
-            "paste it here. You can then allow it in the chat's tools menu, next to the send button."), wrap=True)
-        search_card = Card(self.tr("Web search"))
-        search_card.body.addWidget(search_hint)
-        search_card.body.addSpacing(12)
-        search_card.body.addWidget(self.langsearch_key)
-        search_card.body.addStretch(1)
-
-        cols = QHBoxLayout()
-        cols.setSpacing(14)
-        cols.addWidget(lang_card, 1)
-        cols.addWidget(search_card, 1)
 
         # Images (the chat attaches them when the model can look at pictures)
         self.image_copy = QCheckBox(self.tr("Keep a copy of attached images"))
@@ -150,22 +129,12 @@ class SettingsPage(QWidget):
         hf_card.body.addSpacing(6)
         hf_card.body.addWidget(self.status)
 
-        content = QWidget()
-        content.setObjectName("Plain")
-        lay = QVBoxLayout(content)
-        lay.setContentsMargins(0, 0, 6, 0)
-        lay.setSpacing(14)
-        lay.addLayout(cols)
+        lay = scrolling_column(self)
+        lay.addWidget(lang_card)
         lay.addWidget(server_card)
         lay.addWidget(image_card)
         lay.addWidget(hf_card)
         lay.addStretch(1)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setWidget(content)
-        outer = QVBoxLayout(self)
-        outer.addWidget(scroll)
 
     def _port_mode_changed(self, fixed: bool) -> None:
         self.port.setEnabled(fixed)
@@ -183,10 +152,6 @@ class SettingsPage(QWidget):
     def _remove_token(self) -> None:
         self.token.clear()
         self.save()
-
-    def _langsearch_key_changed(self) -> None:
-        self.settings.langsearch_api_key = self.langsearch_key.text().strip()
-        self.settings.save()
 
     def save(self) -> None:
         token = self.token.text().strip()

@@ -11,6 +11,7 @@ from chata.ui.kit.icons import app_icon
 from chata.ui.pages.models import ModelsPage
 from chata.ui.kit.nav import NavStack
 from chata.ui.pages.settings import SettingsPage
+from chata.ui.pages.tools import ToolsPage
 
 
 class MainWindow(QMainWindow):
@@ -27,15 +28,18 @@ class MainWindow(QMainWindow):
             lambda repo: repo == settings.active_model and manager.state in (sm.RUNNING, sm.STARTING),
         )
         self.chat = ChatPage(manager, SessionStore(), self.dashboard._toggle, settings)
+        self.tools_page = ToolsPage(settings)
         self.settings_page = SettingsPage(settings)
         self.tabs.addTab(self.dashboard, "home", self.tr("Dashboard"), self.tr("Your computer and the server"))
         self.tabs.addTab(self.models, "models", self.tr("Models"), self.tr("Find and download models"))
         self.tabs.addTab(self.chat, "chat", self.tr("Chat"), self.tr("Talk to the local model"))
-        self.tabs.addTab(self.settings_page, "settings", self.tr("Settings"), self.tr("Language, server, web search, account"))
+        self.tabs.addTab(self.tools_page, "tools", self.tr("Tools"), self.tr("What the model can use in the chat"))
+        self.tabs.addTab(self.settings_page, "settings", self.tr("Settings"), self.tr("Language, server, account"))
         self.tabs.set_header_action(self.chat, self.chat.font_btn)
         self.setCentralWidget(self.tabs)
 
         self.chat.badge_changed.connect(self._chat_badge)
+        self.chat.tools_page_requested.connect(lambda: self.tabs.setCurrentWidget(self.tools_page))
         self.tabs.logo_clicked.connect(lambda: self.tabs.setCurrentWidget(self.dashboard))
         self.dashboard.need_model.connect(lambda: self.tabs.setCurrentWidget(self.models))
         self.dashboard.open_chat.connect(lambda: self.tabs.setCurrentWidget(self.chat))

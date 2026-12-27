@@ -70,7 +70,7 @@ def _error_message(r: httpx.Response) -> str:
 
 def _langsearch(query: str, key: str, client: httpx.Client) -> list[Result]:
     if not key:
-        raise SearchError("LangSearch needs an API key. Add it in Settings.")
+        raise SearchError("LangSearch needs an API key. Add it in the Tools tab.")
     r = client.post(_LANGSEARCH_URL, json={"query": query, "count": 8, "freshness": "noLimit"},
                     headers={"Authorization": f"Bearer {key}"})
     if r.status_code in (401, 403):
