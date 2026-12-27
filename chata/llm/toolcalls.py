@@ -223,9 +223,10 @@ def _from_atem(body: str) -> list[dict]:
 
 
 def _from_bare_json(text: str, tool_names) -> list[dict]:
-    """Llama 3 writes just the JSON. Only a whole reply naming an offered tool counts."""
+    """Llama 3 writes just the JSON, and Granite often the closing `</tool_call>` without the opening tag.
+    Only a whole reply naming an offered tool counts."""
     try:
-        data = json.loads(text.strip())
+        data = json.loads(text.strip().removesuffix("</tool_call>"))
     except ValueError:
         return []
     calls = _from_items(data)

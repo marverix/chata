@@ -29,6 +29,7 @@ The text size of the conversation is set with the button above the chat.
 | Setting | Meaning |
 |---|---|
 | LangSearch API key | Enables LangSearch in the chat's tools menu. |
+| File conversion | Installs or removes [pandoc](chat.md#converting-files). |
 
 Which tools a chat may use is chosen in [the chat](chat.md#tools-of-a-chat), not here.
 
@@ -41,7 +42,7 @@ Which tools a chat may use is chosen in [the chat](chat.md#tools-of-a-chat), not
 | What | Linux | macOS | Windows |
 |---|---|---|---|
 | Settings | `~/.config/chata/settings.json` | `~/Library/Application Support/chata/` | `%LOCALAPPDATA%\chata\chata\` |
-| Chats and image copies | `~/.local/share/chata/` | `~/Library/Application Support/chata/` | `%LOCALAPPDATA%\chata\chata\` |
+| Chats, image copies, pandoc | `~/.local/share/chata/` | `~/Library/Application Support/chata/` | `%LOCALAPPDATA%\chata\chata\` |
 | Models and caches | `~/.cache/chata/` | `~/Library/Caches/chata/` | `%LOCALAPPDATA%\chata\chata\Cache\` |
 
 The settings file holds your keys as plain text; on Linux and macOS only your user can read it. Do not share it.
@@ -53,6 +54,7 @@ The settings file holds your keys as plain text; on Linux and macOS only your us
 | Opening the model page, searching, downloading | Hugging Face | Search words, file requests, your token if set |
 | Web search you allowed | Wikipedia or LangSearch | The search query or your message |
 | Opening a page or downloading a file you allowed | The site in the address | A web request (your IP address) |
+| Installing pandoc | GitHub | A file request |
 
 Conversations, pictures and answers are otherwise processed and stored locally.
 

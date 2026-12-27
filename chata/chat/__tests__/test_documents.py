@@ -48,7 +48,7 @@ def reason(path) -> str:
 def test_text_file(tmp_path):
     path = tmp_path / "notes.md"
     path.write_bytes("\ufeffZażółć\r\ngęślą\n".encode())
-    assert documents.read(path) == documents.Document("notes.md", "Zażółć\ngęślą")
+    assert documents.read(path) == documents.Document("notes.md", "Zażółć\ngęślą", path=str(path.resolve()), size=path.stat().st_size)
 
 
 def test_utf16_text_file(tmp_path):
@@ -200,3 +200,23 @@ def test_prompt_puts_the_question_last():
     text = documents.prompt("When?", [{"name": "a.txt", "text": "14 March", "truncated": True}])
     assert text.endswith("\nWhen?")
     assert "--- file: a.txt ---\n14 March\n[cut off here" in text
+
+
+def test_a_file_attached_again_is_not_repeated_in_the_conversation():
+    stored, sent = [{"name": "a.md", "text": "long text"}], set()
+    assert documents.prompt("q", stored, sent).count("long text") == 1
+    again = documents.prompt("q", stored, sent)
+    assert "long text" not in again and "a.md" in again
+    assert "new text" in documents.prompt("q", [{"name": "a.md", "text": "new text"}], sent)  # it has changed
+
+
+def test_a_model_with_tools_gets_a_description_and_reads_in_parts():
+    text = "a" * documents.PART_CHARS + "the end"
+    stored = {"name": "notes.md", "text": text, "size": 9000}
+    told = documents.describe("Convert it", [stored])
+    assert "notes.md" in told and "9000 bytes" in told and "8007 characters" in told and told.endswith("Convert it")
+    assert "aaaa" not in told and len(told) < 400
+    assert documents.read_part(stored, 1).startswith("aaaa") and "part=2" in documents.read_part(stored, 1)
+    assert documents.read_part(stored, 2) == "the end"
+    assert "has 2" in documents.read_part(stored, 3)
+    assert documents.arguments('{"name": " notes.md ", "part": "x"}') == {"name": "notes.md", "part": 1}

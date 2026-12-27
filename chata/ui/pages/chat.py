@@ -1,4 +1,5 @@
 import html
+import shutil
 import uuid
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -13,12 +14,12 @@ from PySide6.QtWidgets import (
 
 from chata.ui import server_manager as sm
 from chata.llm import reasoning
-from chata.chat import attachments, documents, export, folder, tools, web, websearch
+from chata.chat import attachments, documents, export, folder, pandoc, tools, web, websearch
 from chata.chat.sessions import SessionStore
 from chata.core.settings import Settings
 from chata.models import downloader, layout
 from chata.ui import markdown
-from chata.ui.chat_worker import Approval, ChatWorker, DownloadRequest, SaveRequest
+from chata.ui.chat_worker import Approval, ChatWorker, ConvertRequest, DownloadRequest, SaveRequest
 from chata.ui.kit import icons, theme
 from chata.ui.kit.attachment_bar import AttachmentBar
 from chata.ui.kit.removable_list import RemovableList
@@ -353,6 +354,11 @@ class ChatPage(QWidget):
                 else:
                     text = self.tr("Downloading %1") if running else self.tr("Downloaded %1")
                 what = self._short(used["path"])
+            case pandoc.CONVERT:
+                if used.get("declined"):
+                    return self.tr("You did not save %1").replace("%1", used["path"])
+                text = self.tr("Converted: %1") if not used.get("error") else self.tr("Not converted: %1")
+                what = used["path"]
             case export.SAVE:
                 if used.get("declined"):
                     return self.tr("You did not save %1").replace("%1", used["path"])
@@ -470,24 +476,28 @@ class ChatPage(QWidget):
         self.model = self.manager.model_id
         # The model gets its earlier answers without their reasoning.
         messages = self.store.messages(self.session_id)
-        history = []
+        allowed = self._refresh_tools()
+        history, brief, sent = [], [], set()
         for m in messages:
-            content = m.content
+            content = short = m.content
             if m.role == "assistant":
-                content = reasoning.split_stored(content)[1]
+                content = short = reasoning.split_stored(content)[1]
             elif m.meta.get("files"):  # unlike pictures, files go with every later request: follow-ups need them
-                content = documents.prompt(content, m.meta["files"])
+                content = documents.prompt(content, m.meta["files"], sent)
+                short = documents.describe(short, m.meta["files"], allowed.convert)
             history.append({"role": m.role, "content": content})
+            brief.append({"role": m.role, "content": short})
         guarded = any(m.meta.get("files") or any(t.get("tool") in folder.NAMES for t in m.meta.get("tools", []))
                       for m in messages)
         attached = [f for m in messages for f in m.meta.get("files", [])]
         urls = [url for m in messages for url in (web.urls_in(m.content) if m.role == "user"
                                                   else m.meta.get("sources", []))]
-        history = [m for m in history if m["content"]]  # a failed reply keeps only the trace of its tools
+        # A failed reply keeps only the trace of its tools.
+        history, brief = ([m for m in each if m["content"]] for each in (history, brief))
         if image_parts:  # only the message being answered carries its pictures
-            history[-1]["content"] = [{"type": "text", "text": history[-1]["content"]}, *image_parts]
+            for each in (history, brief):
+                each[-1]["content"] = [{"type": "text", "text": each[-1]["content"]}, *image_parts]
         sid = self.session_id
-        allowed = self._refresh_tools()
         self._remember_tools(self._chat_tools())  # this is now the last used chat
         self.answer_folder = allowed.folder
         search = ({"engines": list(allowed.engines), "api_key": self.settings.langsearch_api_key,
@@ -495,8 +505,9 @@ class ChatPage(QWidget):
                   if allowed.engines else None)
         self.worker = ChatWorker(self.manager.base_url, self.manager.model_id, history, text, search, guarded,
                                  allowed.folder, allowed.save, attached, allowed.pages, allowed.download, urls,
-                                 self)
+                                 pandoc.installed() if allowed.convert else None, brief, self)
         self.worker.save_needed.connect(self._ask_save)
+        self.worker.convert_needed.connect(self._ask_convert)
         self.worker.noted.connect(self._on_noted)
         self.worker.download_needed.connect(self._ask_download)
         self.worker.tool_started.connect(self._on_tool_started)
@@ -652,6 +663,9 @@ class ChatPage(QWidget):
             shown.append(self.tr("reading %1").replace("%1", chosen.folder))
         if chosen.save:
             shown.append(self.tr("creating documents"))
+        convert = chosen.convert and pandoc.installed() is not None  # stays chosen, like an engine without a key
+        if convert:
+            shown.append(self.tr("converting files"))
         if chosen.pages:
             shown.append(self.tr("opening web pages"))
         if chosen.download:
@@ -660,7 +674,7 @@ class ChatPage(QWidget):
         self.tools_btn.setToolTip(
             self.tr("Tools: allowed for the model: %1").replace("%1", ", ".join(shown))
             if shown else self.tr("Tools: none allowed for the model"))
-        return replace(chosen, engines=tuple(engines))
+        return replace(chosen, engines=tuple(engines), convert=convert)
 
     def _open_tools(self) -> None:
         """A menu that stays open while the user ticks permissions for this chat. What the model searches for is
@@ -710,14 +724,21 @@ class ChatPage(QWidget):
             link(self.tr("Choose another folder…"), self._choose_folder)
         saving = QCheckBox(self.tr("Allow creating documents (asks every time)"))
         row(saving)
-        for box in (none, *boxes.values(), pages, downloading, no_folder, reading, saving):
+        converting = QCheckBox(self.tr("Allow converting files (asks every time)"))
+        row(converting)
+        if pandoc.installed() is None:
+            converting.setEnabled(False)
+            link(self.tr("Set up %1 in Tools…").replace("%1", "pandoc"), self.tools_page_requested.emit)
+        for box in (none, *boxes.values(), pages, downloading, no_folder, reading, saving, converting):
             box.setObjectName("MenuCheck")
 
         def sync() -> None:
             chosen = self._chat_tools()
             usable = tools.allowed(list(chosen.engines), key)
-            no_folder.setChecked(not chosen.folder and not chosen.save)
+            convert = chosen.convert and converting.isEnabled()
+            no_folder.setChecked(not chosen.folder and not chosen.save and not convert)
             saving.setChecked(chosen.save)
+            converting.setChecked(convert)
             reading.setChecked(bool(chosen.folder))
             name = Path(chosen.folder).name or chosen.folder
             reading.setText(self.tr("Allow reading \"%1\"").replace("%1", name) if chosen.folder
@@ -747,7 +768,8 @@ class ChatPage(QWidget):
         pages.clicked.connect(lambda on: change(pages=on))
         downloading.clicked.connect(lambda on: change(download=on))
         saving.clicked.connect(lambda on: change(save=on))
-        no_folder.clicked.connect(lambda: change(folder="", save=False))
+        converting.clicked.connect(lambda on: change(convert=on))
+        no_folder.clicked.connect(lambda: change(folder="", save=False, convert=False))
         reading.clicked.connect(reading_clicked)
         none.clicked.connect(lambda: change(engines=(), pages=False, download=False))
         for tool_id, box in boxes.items():
@@ -834,6 +856,31 @@ class ChatPage(QWidget):
         finally:
             request.answered.set()  # the worker waits for this, whatever happened here
 
+    def _ask_convert(self, request: ConvertRequest) -> None:
+        try:
+            title = next((s.title for s in self.store.sessions() if s.id == self.answering), "")
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Question)
+            box.setWindowTitle(self.tr("Chata"))
+            box.setTextFormat(Qt.TextFormat.PlainText)
+            box.setText(self.tr("In the chat \"%1\" the model converted %2 to %3.").replace("%3", request.result.name)
+                        .replace("%2", request.source).replace("%1", title))
+            if request.text_only:
+                box.setInformativeText(self.tr("Only the text of the original could be taken: its layout and "
+                                               "pictures are not in the result."))
+            accept = box.addButton(self.tr("Save…"), QMessageBox.ButtonRole.AcceptRole)
+            box.addButton(self.tr("Don't save"), QMessageBox.ButtonRole.RejectRole)
+            QApplication.alert(self.window())
+            box.exec()
+            if box.clickedButton() is accept and (path := self._pick_document(request.result.name)):
+                try:
+                    shutil.copyfile(request.result, path)
+                    request.path = str(path)
+                except OSError as e:
+                    request.error = str(e)
+        finally:
+            request.answered.set()  # the worker waits for this, whatever happened here
+
     def _confirm_save(self, proposal: export.Proposal) -> bool:
         """Show the document before anything touches the disk."""
         dialog = QDialog(self)
@@ -866,20 +913,28 @@ class ChatPage(QWidget):
         QApplication.alert(self.window())
         return dialog.exec() == QDialog.DialogCode.Accepted
 
-    def _save_as(self, request: SaveRequest) -> None:
-        proposal = request.proposal
+    def _pick_document(self, name: str, also: tuple[str, ...] = ()) -> Path | None:
+        """Where to save a file the model offers, as `name` suggests (`also`: other formats the user may type);
+        None if the user cancels."""
         start = self.answer_folder or QStandardPaths.writableLocation(
             QStandardPaths.StandardLocation.DocumentsLocation)
-        suffix = Path(proposal.name).suffix
+        suffix = Path(name).suffix
         chosen, _ = QFileDialog.getSaveFileName(
-            self, self.tr("Save the document"), str(export.unused(Path(start) / proposal.name)), f"*{suffix}")
+            self, self.tr("Save the document"), str(export.unused(Path(start) / name)), f"*{suffix}")
         if not chosen:
-            return
+            return None
         path = Path(chosen)
-        if path.suffix.lower() not in export.SUFFIXES:  # the dialog did not ask about this name, so do not overwrite
+        typed = path.suffix.lower()
+        if typed != suffix and typed not in also:  # the dialog did not ask about this name, so do not overwrite
             path = export.unused(path.with_name(path.name + suffix))
+        return path
+
+    def _save_as(self, request: SaveRequest) -> None:
+        path = self._pick_document(request.proposal.name, export.SUFFIXES)
+        if path is None:
+            return
         try:
-            export.write(path, proposal)
+            export.write(path, request.proposal)
             request.path = str(path)
         except (OSError, ValueError) as e:
             request.error = str(e)

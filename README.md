@@ -37,6 +37,7 @@
 | **Files** | Attach text, PDF, Office and OpenDocument files and ask about them. |
 | **Folder access** | Let the model search and read one folder you choose (read only, off by default). |
 | **Documents** | The model can prepare a Word, OpenDocument, Markdown or text file; you preview it and choose where to save it. |
+| **File conversion** | Converts documents with pandoc, installed on demand; you choose where the result is saved. |
 | **Images** | Attach, paste or drop pictures when the model can see (vision-language models). |
 | **Web search, on your terms** | Allow Wikipedia and/or LangSearch; the model decides when to search and cites its sources. |
 | **Pages and downloads** | The model can read pages it found, and fetch a file after you confirm it. |

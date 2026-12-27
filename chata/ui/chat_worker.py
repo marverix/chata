@@ -3,13 +3,14 @@
 """
 import json
 import socket
+import tempfile
 import threading
 from pathlib import Path
 
 import httpx
 from PySide6.QtCore import QThread, Signal
 
-from chata.chat import export, folder, web, websearch
+from chata.chat import documents, export, folder, pandoc, web, websearch
 
 
 MAX_SEARCHES = 3  # per answer, when the model calls the search tool itself
@@ -54,6 +55,16 @@ class DownloadRequest:
         self.answered = threading.Event()
 
 
+class ConvertRequest:
+    """A converted file waiting in a temporary place; the worker waits for the user to say where, or no."""
+
+    def __init__(self, source: str, result: Path, text_only: bool):
+        self.source, self.result, self.text_only = source, result, text_only
+        self.path = ""  # where it was saved
+        self.error = ""  # why saving failed; with neither, the user did not want it
+        self.answered = threading.Event()
+
+
 class ChatWorker(QThread):
     token = Signal(str)
     thought = Signal(str)  # a piece of the model's reasoning
@@ -70,20 +81,25 @@ class ChatWorker(QThread):
     noted = Signal(object)  # a finished trace entry: something that was not done, or a saved document
     tools_unusable = Signal()  # file tools are allowed but the model cannot call tools
     save_needed = Signal(object)  # SaveRequest
+    convert_needed = Signal(object)  # ConvertRequest
 
     def __init__(self, base_url: str, model: str, messages: list[dict], question: str,
                  search: dict | None = None, guarded: bool = False, root: str = "", can_save: bool = False,
                  attached: list[dict] | None = None, pages: bool = False, downloads: bool = False,
-                 urls: list[str] | None = None, parent=None):
+                 urls: list[str] | None = None, converter: Path | None = None,
+                 brief: list[dict] | None = None, parent=None):
         """`question` is what the user typed, without attached files. `guarded`: the chat holds files, so
         nothing goes to a search engine before the user has seen it and agreed. `root`: the folder the model
         may read. `can_save`: it may propose documents, also as copies of the `attached` files. `pages` and `downloads`: it may use
-        the web addresses in `urls` (earlier search results and the user's links) and those it finds now."""
+        the web addresses in `urls` (earlier search results and the user's links) and those it finds now.
+        `converter`: the pandoc program, if it may convert the `attached` files and those in `root`.
+        `brief`: `messages` with attached files only described, for a model that can read them with a tool."""
         super().__init__(parent)
         self.base_url, self.model, self.messages, self.search = base_url, model, messages, search
         self.question, self.guarded, self.root = question, guarded, root
         self.can_save, self.attached = can_save, {f["name"]: f for f in attached or []}
-        self.saves = 0
+        self.saves = self.conversions = 0
+        self.converter, self.brief = converter, brief
         self.cancelled = threading.Event()  # the user pressed Stop
         self._socket: socket.socket | None = None  # of the request being streamed
         self.pages, self.downloads, self.allowed = pages, downloads, web.Allowed(urls or [])
@@ -103,8 +119,8 @@ class ChatWorker(QThread):
 
     def run(self) -> None:
         try:
-            local = self.root or self.can_save or self.pages or self.downloads
-            if (self.search or local) and self._model_calls_tools():
+            local = self.root or self.can_save or self.converter or self.pages or self.downloads
+            if (self.search or local or self.attached) and self._model_calls_tools():
                 self._run_with_tool()
                 return
             if local:
@@ -180,7 +196,7 @@ class ChatWorker(QThread):
     def _run_with_tool(self) -> None:
         """The model may call the tools it was allowed (a few times at most); we run them and hand the results
         back."""
-        messages = list(self.messages)
+        messages = list(self.brief or self.messages)
         found: list[websearch.Result] = []  # every result so far; the [n] numbers refer to this list
         searches = steps = read = opened = downloaded = 0
         engines = self.search["engines"] if self.search else []
@@ -188,8 +204,13 @@ class ChatWorker(QThread):
             offered = [websearch.tool(e) for e in engines] if searches < MAX_SEARCHES else []
             if self.root and steps < folder.MAX_STEPS and read < folder.MAX_ANSWER_CHARS:
                 offered += folder.definitions()
+            if self.attached and steps < folder.MAX_STEPS and read < folder.MAX_ANSWER_CHARS:
+                offered.append(documents.definition())
+            converting = self.converter and (self.root or self.attached)  # there must be something to convert
+            if converting and self.conversions < pandoc.MAX_CONVERSIONS:
+                offered.append(pandoc.definition())
             if self.can_save and self.saves < export.MAX_SAVES:
-                offered.append(export.definition())
+                offered.append(export.definition(copies=not converting))
             offered += web.definitions(
                 self.pages and opened < web.MAX_PAGES and read < folder.MAX_ANSWER_CHARS,
                 self.downloads and downloaded < web.MAX_DOWNLOADS)
@@ -221,6 +242,15 @@ class ChatWorker(QThread):
                         content = self._download(web.arguments(raw)["url"])
                         if content.startswith("The user chose not"):
                             downloaded = web.MAX_DOWNLOADS  # no more offers
+                elif name == documents.READ:
+                    steps += 1
+                    if steps > folder.MAX_STEPS or read >= folder.MAX_ANSWER_CHARS:
+                        content = "No more files can be opened for this answer. Answer with what you have."
+                    else:
+                        content = self._read_attachment(documents.arguments(raw))
+                        read += len(content)
+                elif name == pandoc.CONVERT:
+                    content = self._convert(pandoc.arguments(raw))
                 elif name == export.SAVE:
                     content = self._save(export.arguments(raw))
                 elif name in folder.NAMES:
@@ -240,10 +270,29 @@ class ChatWorker(QThread):
     def _use_folder(self, name: str, args: dict) -> str:
         self.tool_started.emit({"tool": name, **args})
         content, error = folder.run(self.root, name, args)
-        if self.can_save and name == folder.READ and not error:
-            content += export.copy_hint(args["path"])
+        if name == folder.READ and not error:
+            if self.converter:
+                content += pandoc.hint(args["path"])
+            elif self.can_save:
+                content += export.copy_hint(args["path"])
         self.guarded = True  # from here on the model knows what is in the folder
         self.tool_done.emit(error)
+        return content
+
+    def _read_attachment(self, args: dict) -> str:
+        name, part = args["name"], args["part"]
+        attached = self.attached.get(name) or self.attached.get(Path(name).name)
+        entry = {"tool": documents.READ, "path": name, "part": part}
+        if not attached:
+            self.noted.emit({**entry, "error": "no such file"})
+            return f"There is no attached file called {name}. Attached: {', '.join(self.attached)}."
+        self.tool_started.emit(entry)
+        content = documents.read_part(attached, part)
+        if self.converter:
+            content += pandoc.hint(attached["name"])
+        elif self.can_save:
+            content += export.copy_hint(attached["name"])
+        self.tool_done.emit("")
         return content
 
     def _open_page(self, args: dict) -> str:
@@ -307,6 +356,46 @@ class ChatWorker(QThread):
             return f"The user saved the document as {Path(request.path).name}. Do not repeat its content."
         self.saves = export.MAX_SAVES  # no more offers
         return f"Saving failed: {request.error}" if request.error else "The user chose not to save the document."
+
+    def _convert(self, args: dict) -> str:
+        """Run pandoc and let the user place the result; returns what the model is told."""
+        self.conversions += 1
+        entry = {"tool": pandoc.CONVERT, "path": args["filename"], "error": "", "declined": False}
+        with tempfile.TemporaryDirectory() as work:
+            try:
+                name = pandoc.result_name(args["filename"])
+                source = self._source(args["source"], Path(work))
+                result = Path(work) / "result" / name
+                result.parent.mkdir()
+                text_only = pandoc.convert(self.converter, source, result, self.cancelled.is_set)
+            except (pandoc.PandocError, folder.FolderError, OSError) as e:
+                self.noted.emit({**entry, "error": str(e)})
+                return f"Nothing was converted: {e}"
+            request = ConvertRequest(source.name, result, text_only)
+            self.convert_needed.emit(request)
+            request.answered.wait()  # the file must stay until the user has decided
+        self.noted.emit({**entry, "path": request.path or name, "error": request.error,
+                         "declined": not request.path and not request.error})
+        if request.path:
+            return f"The user saved the converted file as {Path(request.path).name}."
+        self.conversions = pandoc.MAX_CONVERSIONS  # no more offers
+        return f"Saving failed: {request.error}" if request.error else "The user chose not to save the file."
+
+    def _source(self, asked: str, work: Path) -> Path:
+        """The file the model means: an attached one, or one in the folder."""
+        attached = self.attached.get(asked) or self.attached.get(Path(asked).name)
+        if attached:
+            path = Path(attached.get("path") or "")
+            if attached.get("path") and path.is_file():
+                return path
+            if attached.get("truncated"):
+                raise folder.FolderError("The attached file is gone and only its beginning is left.")
+            copy = work / Path(attached["name"]).with_suffix(".txt").name  # what the chat still has: its text
+            copy.write_text(attached["text"], encoding="utf-8")
+            return copy
+        if not self.root:
+            raise folder.FolderError(f"There is no file called {asked}.")
+        return folder.file_of(self.root, asked)
 
     def _proposal(self, args: dict) -> export.Proposal:
         """The document the model asked for. A copy takes the file's own text, not the model's retelling."""

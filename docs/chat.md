@@ -17,14 +17,36 @@
   stopped. A running download is cancelled too. Enter never stops a reply.
 - A reply that used a tool keeps a line saying what was searched, where, and how it went.
 
+## Converting files
+
+"Turn this file into a Word document" is a job for [pandoc](https://pandoc.org), not for the model: it is exact and
+takes seconds, while a model would retype the whole text. Set it up once:
+
+1. Open **Tools → File conversion (pandoc)** and press **Install** (about 40 MB from pandoc's GitHub releases,
+   checked against a known checksum).
+2. In a chat, click the wrench and tick **Allow converting files (asks every time)**.
+
+Then attach a file, or allow a folder, and ask. Chata tells you what was converted and you choose where to save
+the result; nothing is written before that.
+
+- Read: Word, OpenDocument text, RTF, Markdown, HTML, LaTeX, reStructuredText, AsciiDoc, EPUB, Org, Typst,
+  Jupyter notebooks, CSV, TSV, Excel and PowerPoint.
+- Written: DOCX, ODT, PPTX, EPUB, HTML, Markdown, plain text, RTF, reStructuredText, AsciiDoc and LaTeX.
+- Plain text files keep their lines, and nothing in them is read as formatting.
+- From PDF, ODS and ODP only the text can be taken, so layout and pictures are lost. Chata says so.
+- PDF cannot be written.
+- pandoc runs in its sandbox mode: a document cannot make it read other files or fetch anything, so pictures that
+  a document only links to are left out.
+- It needs a model that can call tools.
+
 ## Tools of a chat
 
 What the model may use is chosen per chat, with the wrench next to **Send**: search engines, opening pages,
-downloading, reading a folder and creating documents. Each chat remembers its own choice, so changing it in one
+downloading, reading a folder, creating documents and converting files. Each chat remembers its own choice, so changing it in one
 leaves the others alone.
 
 A new chat takes the search engines and **Allow opening web pages** from the one you used last. Downloading, the
-folder and creating documents always start off, because they reach your files or write to the disk.
+folder, creating documents and converting files always start off, because they reach your files or write to the disk.
 
 The **Tools** tab describes every tool and holds what is set up once, such as the LangSearch key.
 
@@ -51,7 +73,11 @@ Attach a document with the paperclip next to the message box, or drop it there. 
   says that only the beginning was sent.
 - The files stay part of the conversation, so you can ask follow-up questions. Their text is saved with the chat
   and removed when you delete it.
-- Long files take a while to process before the answer starts, especially on a small GPU or a CPU.
+- A model that can call tools is first told only the name, type and size of each file, and reads the content when
+  your question needs it, part by part. Converting a file therefore does not wait for the model to read it. The
+  reply shows which parts it read. Small models sometimes read too little; ask them to read the whole file.
+- A model without tool support gets the whole text with every message.
+- Reading a long file takes a while before the answer starts, especially on a small GPU or a CPU.
 - In a chat with files, every web search asks you first. See [Web search](web-search.md).
 
 ## Reading a folder

@@ -29,19 +29,23 @@ class Proposal:
     source: str = ""  # the file the text was copied from; empty: the model wrote it
 
 
-def definition() -> dict:
-    """The OpenAI-style tool definition."""
+def definition(copies: bool = True) -> dict:
+    """The OpenAI-style tool definition. `copies`: offer to copy a file's text; not when there is a tool that
+    converts files, which does it better."""
+    properties = {
+        "filename": {"type": "string", "description": "Name ending in .docx, .odt, .md or .txt."},
+        "content": {"type": "string", "description": "The text of the new document, Markdown allowed."},
+    }
+    description = ("Make a new document file for the user (Word, OpenDocument, Markdown or text). The user sees it "
+                   "first and chooses where to save it.")
+    if copies:
+        description += (" To convert or copy an existing file, ALWAYS give its name in copy_of and no content: "
+                        "retyping a file introduces mistakes.")
+        properties["copy_of"] = {"type": "string", "description": "An attached file or a file in the folder whose "
+                                 "text becomes the document, unchanged."}
     return {"type": "function", "function": {
-        "name": SAVE,
-        "description": "Make a document file for the user (Word, OpenDocument, Markdown or text). The user sees it "
-                       "first and chooses where to save it. To convert or copy an existing file, ALWAYS give its "
-                       "name in copy_of and no content: retyping a file introduces mistakes.",
-        "parameters": {"type": "object", "properties": {
-            "filename": {"type": "string", "description": "Name ending in .docx, .odt, .md or .txt."},
-            "content": {"type": "string", "description": "The text of the new document, Markdown allowed."},
-            "copy_of": {"type": "string", "description": "An attached file or a file in the folder whose text "
-                        "becomes the document, unchanged."}},
-            "required": ["filename"]},
+        "name": SAVE, "description": description,
+        "parameters": {"type": "object", "properties": properties, "required": ["filename"]},
     }}
 
 
@@ -61,12 +65,12 @@ def arguments(raw: str | dict) -> dict:
     return {k: str(raw.get(k) or "").strip() for k in ("filename", "content", "copy_of")}
 
 
-def safe_name(name: str) -> str:
+def safe_name(name: str, suffixes: tuple[str, ...] = SUFFIXES) -> str:
     """A plain file name out of whatever the model wrote; .docx when it asked for no format we make."""
     name = _FORBIDDEN.sub(" ", name.replace("\\", "/").rsplit("/", 1)[-1]).strip(" .")
     suffix = Path(name).suffix.lower()
     stem = name[:-len(suffix)] if suffix else name
-    return (stem[:_NAME_CHARS].strip(" .") or "document") + (suffix if suffix in SUFFIXES else ".docx")
+    return (stem[:_NAME_CHARS].strip(" .") or "document") + (suffix if suffix in suffixes else ".docx")
 
 
 def unused(path: Path) -> Path:

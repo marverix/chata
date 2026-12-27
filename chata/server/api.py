@@ -405,8 +405,9 @@ def build_app(model_dir: str, model_id: str, device: str) -> FastAPI:
                     yield ": keepalive\n\n"  # keeps client timeouts from firing while it generates
                     last_sent = time.monotonic()
             text, calls = toolcalls.parse("".join(full), offered)
-            if not calls and not streamed and text:
-                yield chunk(cid, model_id, {"content": text})
+            if not streamed and (not calls or not in_call):
+                if text:  # what is left without the calls: nothing for a call written as bare JSON
+                    yield chunk(cid, model_id, {"content": text})
             elif held + pending and (not calls or not in_call):
                 yield chunk(cid, model_id, {"content": held + pending})  # nothing, or it only looked like a call
             if calls:

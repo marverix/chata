@@ -154,11 +154,17 @@ def read_file(root: Path, path: str, part: int = 1) -> str:
     return f"{header}:\n\n{body}{more}"
 
 
-def text_of(root: str | Path, path: str) -> tuple[str, bool]:
-    """A whole file of the folder, for copying into a new document. (text, was it too long to get whole)"""
+def file_of(root: str | Path, path: str) -> Path:
+    """Where a file of the folder is, for a tool that reads it itself."""
     target = _inside(Path(root), path)
     if not target.is_file():
         raise FolderError("There is no such file.")
+    return target
+
+
+def text_of(root: str | Path, path: str) -> tuple[str, bool]:
+    """A whole file of the folder, for copying into a new document. (text, was it too long to get whole)"""
+    target = file_of(root, path)
     try:
         return formats.extract(target, _FILE_CHARS)
     except formats.DocumentError as e:

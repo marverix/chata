@@ -75,6 +75,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 | `chat/sessions.py` | SQLite chat sessions (messages keep the paths of their images) |
 | `chat/folder.py` | The model's read-only folder tools (`list_files`, `search_files`, `read_file`) and their limits (no Qt) |
 | `chat/export.py` | The `save_document` tool: names, Markdown to DOCX and ODT (no Qt) |
+| `chat/pandoc.py` | The `convert_file` tool: installing the pinned pandoc and running it (no Qt) |
 | `chat/formats.py` | The text inside a file: plain text, PDF, RTF, DOCX/XLSX/PPTX, ODT/ODS/ODP (no Qt) |
 | `chat/documents.py` | Attached files: share the size budget, build the prompt (no Qt) |
 | `chat/attachments.py` | Attached images: copy or reference, shrink and encode for the model, thumbnails (Pillow, no Qt) |
@@ -212,8 +213,14 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
   text is decoded with `charset-normalizer`, limited to `_LEGACY`: with its full list, ISO-8859-2 Polish came out
   wrong. French in cp1252 is still sometimes read as cp1250.
 - The text is extracted when the file is attached (`documents.read`) and stored in the user message's
-  `meta["files"]`; `documents.prompt` puts it in front of the question on **every** later request, unlike pictures.
-- `documents.MAX_CHARS` (per message) keeps the prefill bearable; several messages with files still add up.
+  `meta["files"]`. It goes with **every** later request, unlike pictures, but in one of two forms:
+- **A model that can call tools gets only a description** (`documents.describe`: name, type, size, length) and reads
+  with `read_attachment` in parts when it needs to (`ChatWorker.brief`). Putting the whole file in the prompt made
+  a conversion wait minutes and hung the Iris Xe with Granite at about 31k characters (fence timeout, no error).
+  Only a model without tools gets the text (`documents.prompt`). Do not add file text to the tool path.
+- Granite often writes a call with only the closing `</tool_call>`; `toolcalls` accepts that as a bare call.
+- `documents.MAX_CHARS` (per message) keeps the prefill bearable; several messages with files still add up. The same
+  file attached again is only named (`documents.prompt(sent=...)`): retries after Stop used to triple the prompt.
 - **A chat with files never searches without asking** (`ChatWorker._may_search`, `guarded`). Small models follow
   instructions hidden in a file and would send its content out (`scripts/tool_eval.py`, case `injection`), and a
   system instruction does not stop them. Any new tool that sends data out must go through the same question.
@@ -238,6 +245,21 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
 - `copy_of` takes the file's own text. LFM3 retyped a file instead and lost a Polish letter, hence the hint appended
   to `read_file` results (`export.copy_hint`) and the line in the preview saying where the text came from.
 - Model-written text is Markdown with line breaks kept; copied text is kept line by line unless it is `.md`.
+
+## Converting files
+
+- **Conversion is pandoc's job, even where the model could do it** (models are very slow at it). While `convert_file`
+  is offered, `save_document` has no `copy_of` and `read_file` results hint at `convert_file`.
+- The model names a source (an attached file or one in the folder, through `folder.file_of`) and a result name.
+  pandoc writes to a temporary folder; the user then picks the place. Off by default (`ChatTools.convert`).
+- pandoc is not bundled (GPL, ~40 MB): the Tools tab installs one pinned release into the data folder. To update it,
+  change `VERSION` and all four sizes and SHA-256 sums (`gh release view VERSION -R jgm/pandoc --json assets`), and
+  check `pandoc-api-version` in `_literal` against `pandoc -t json`.
+- Always `--sandbox` (no reading of other files or URLs from a document), with a heap limit and a timeout.
+- `.txt` and formats pandoc cannot open go in as a JSON document built from their lines (`_literal`), so nothing in
+  them is read as markup.
+- Checked with real pandoc 3.15 on Linux and end to end with LFM3-1.7B (CPU). The macOS and Windows downloads have
+  not been run.
 
 ## Web pages and downloads
 
@@ -271,7 +293,7 @@ place that imports Qt. Tests live next to the code they test, in a `__tests__/` 
   (`ui/pages/tools.py`) and `Settings`. What the model may use is per chat: the tools menu, stored as
   `chat/tools.ChatTools` in `sessions.tools`, so it can be changed without leaving the chat.
 - A new chat inherits only the search engines and opening pages, from the last used chat (`Settings.enabled_tools`
-  and `tool_pages` remember them). Folder, creating documents and downloading always start off; a new permission
+  and `tool_pages` remember them). Folder, creating documents, converting and downloading always start off; a new permission
   that reaches the user's files or writes to disk must too.
 - A tool that is not set up is greyed out in the menu with a link to the Tools tab, and stays chosen.
 - A save or download dialog of an answer uses that chat's folder (`ChatPage.answer_folder`), not the one on screen.

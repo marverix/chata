@@ -97,3 +97,10 @@ def test_bare_json_is_a_call_only_for_an_offered_tool():
     assert toolcalls.parse(text) == (text, [])
     assert toolcalls.parse(text, {"g"}) == (text, [])
     assert toolcalls.parse(text, {"f"})[1][0]["function"]["name"] == "f"
+
+
+def test_a_call_that_only_has_the_closing_tag():
+    text = '{"name": "convert_file", "arguments": {"source": "a.md", "filename": "a.docx"}}\n</tool_call>'
+    rest, calls = toolcalls.parse(text, ["convert_file"])
+    assert rest == "" and [c["function"]["name"] for c in calls] == ["convert_file"]
+    assert toolcalls.parse(text, ["other"])[1] == []  # not a tool that was offered

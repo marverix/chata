@@ -45,6 +45,7 @@ class ChatTools:
     download: bool = False  # offer downloads; the user confirms every one
     folder: str = ""  # the folder the model may read; empty = none
     save: bool = False  # propose documents; the user confirms every save
+    convert: bool = False  # run pandoc on attached or folder files; the user confirms every save
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -59,4 +60,5 @@ class ChatTools:
             raw.get("download") is True,
             raw["folder"] if isinstance(raw.get("folder"), str) else "",
             raw.get("save") is True,
+            raw.get("convert") is True,
         )

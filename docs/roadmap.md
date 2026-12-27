@@ -1,7 +1,7 @@
 # Roadmap
 
-Ideas for where Chata could go next. This is a proposal, not a promise: order and scope may change, and none of it is
-implemented yet.
+Ideas for where Chata could go next. This is a proposal, not a promise: order and scope may change. What is already
+there is marked **done**.
 
 The main theme is giving the model **tools**, with your permission, so that it can work with files and the web. A
 request such as "turn this file into a Word document" should just work.
@@ -54,7 +54,8 @@ Putting a whole folder into the context is not planned. Local hardware processes
 
 ## 4. Extensions
 
-- Optional add-ons, for example pandoc for more formats.
+- Optional add-ons. pandoc for file conversion: **done**, see [Chat](chat.md#converting-files). PDF output
+  would need a second program, for example Typst.
 - An MCP client, to use existing tools instead of writing each one.
 
 ## Later
